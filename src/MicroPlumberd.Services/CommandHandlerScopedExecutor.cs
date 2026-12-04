@@ -112,6 +112,9 @@ public static class OperationServiceContextProperties
     /// </summary>
     public static readonly OperationContextProperty RecipientId = "RecipientId";
 
+    /// <summary>The named command queue the running command belongs to. Not written to metadata.</summary>
+    public static readonly OperationContextProperty CommandQueue = new OperationContextProperty("CommandQueue", false);
+
     /// <summary>
     /// Gets the operation context property key for the command handler instance.
     /// </summary>
@@ -171,6 +174,17 @@ public static class StandardOperationContextExtensions
     /// </summary>
     /// <param name="context">The operation context.</param>
     /// <returns>The recipient ID if present; otherwise, null.</returns>
+    /// <summary>The named command queue the running command belongs to, or null.</summary>
+    public static string? GetCommandQueue(this OperationContext context) =>
+        context.TryGetValue<string>(OperationServiceContextProperties.CommandQueue, out var q) ? q : null;
+
+    /// <summary>Marks the context as running a command of the named queue.</summary>
+    public static OperationContext SetCommandQueue(this OperationContext context, string? queue)
+    {
+        if (!string.IsNullOrEmpty(queue)) context.SetValue(OperationServiceContextProperties.CommandQueue, queue);
+        return context;
+    }
+
     public static string? GetRecipientId(this OperationContext context) => context.TryGetValue<string>(OperationServiceContextProperties.RecipientId, out var id) ? id : null;
 
     /// <summary>

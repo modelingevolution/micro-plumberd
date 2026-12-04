@@ -139,49 +139,61 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
         if (_handlersByCommand.TryGetValue(ev.GetType(), out var executor))
         {
             var tmp =  OperationContext.Current;
-            _ = Task.Factory.StartNew(async () =>
-            {
-                OperationContext.ClearContext();
-                Debug.Assert(OperationContext.Current == null);
-                var context = OperationContext.Create(Flow.CommandHandler);
-                using var scope = context.CreateScope();
-
-                Debug.Assert(OperationContext.Current != null);
-                if (IdDuckTyping.Instance.TryGetGuidId(ev, out var id))
-                    context.SetCausationId(id);
-
-                context.SetCorrelationId(m.CorrelationId());
-                context.SetUserId(m.UserId());
-                while (true)
-                    try
-                    {
-                        await executor.Handle(m, ev);
-                        break;
-                    }
-                    
-                    catch (Exception ex) // this won't be executed because of business exception, CommandExecutor have try/catch.
-                                         // This will be called because there is a problem with parsing arguments.
-                    {
-                        var decision = await plumber.Config.HandleError(ex, context, default);
-                        switch (decision)
-                        {
-                            case ErrorHandleDecision.Retry:
-                                continue;
-                            case ErrorHandleDecision.Cancel:
-                                throw new OperationCanceledException("Operation canceled by user.");
-                            case ErrorHandleDecision.Ignore:
-                                return;
-                            case ErrorHandleDecision.FailFast:
-                                var l = plumber.Config.ServiceProvider.GetService<ILogger<CommandHandlerService>>();
-                                l?.LogCritical(ex, $"CommandHandler '{executor.GetType()}' encountered unhandled exception. Most likely because of Handle methods throwing exceptions.");
-
-                                throw new FailFastException("Fail-fast encountered. Canceling subscription and throwing unhandled exception.", ex);
-                        }
-                    }
-            });
+            // A command sent to a NAMED queue takes its place in that queue here, in the delivery, so the
+            // queue's order is the store's order; it runs when the queue's previous command has ended. A command without
+            // a queue is started at once and runs beside everything else, as it always has.
+            if (m.QueueName() is { } queue)
+                _ = _queues.Enqueue(queue, () => Execute(executor, m, ev, queue));
+            else
+                _ = Task.Factory.StartNew(() => Execute(executor, m, ev, null));
             Debug.Assert(OperationContext.Current != null);
             Debug.Assert(OperationContext.Current == tmp);
         }
+    }
+
+    private readonly NamedCommandQueues _queues = new();
+
+    /// <summary>Runs one command in its own operation context, under the error policy.</summary>
+    private async Task Execute(IEventHandler executor, Metadata m, object ev, string? queue)
+    {
+        OperationContext.ClearContext();
+        Debug.Assert(OperationContext.Current == null);
+        var context = OperationContext.Create(Flow.CommandHandler);
+        using var scope = context.CreateScope();
+
+        Debug.Assert(OperationContext.Current != null);
+        if (IdDuckTyping.Instance.TryGetGuidId(ev, out var id))
+            context.SetCausationId(id);
+
+        context.SetCorrelationId(m.CorrelationId());
+        context.SetUserId(m.UserId());
+        context.SetCommandQueue(queue);
+        while (true)
+            try
+            {
+                await executor.Handle(m, ev);
+                break;
+            }
+
+            catch (Exception ex) // this won't be executed because of business exception, CommandExecutor have try/catch.
+                                 // This will be called because there is a problem with parsing arguments.
+            {
+                var decision = await plumber.Config.HandleError(ex, context, default);
+                switch (decision)
+                {
+                    case ErrorHandleDecision.Retry:
+                        continue;
+                    case ErrorHandleDecision.Cancel:
+                        throw new OperationCanceledException("Operation canceled by user.");
+                    case ErrorHandleDecision.Ignore:
+                        return;
+                    case ErrorHandleDecision.FailFast:
+                        var l = plumber.Config.ServiceProvider.GetService<ILogger<CommandHandlerService>>();
+                        l?.LogCritical(ex, $"CommandHandler '{executor.GetType()}' encountered unhandled exception. Most likely because of Handle methods throwing unhandled exception or because of arguments parsing/mapping.");
+
+                        throw new FailFastException("Fail-fast encountered. Canceling subscription and throwing unhandled exception.", ex);
+                }
+            }
     }
 
     //public async Task Handle(Metadata m, object ev)

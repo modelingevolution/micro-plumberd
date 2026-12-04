@@ -51,6 +51,22 @@ namespace MicroPlumberd.Services.Identity
     /// </summary>
     class CommandBusIdentityDecorator(ICommandBus commandBus, IUserAuthContext auth) : ICommandBus
     {
+        /// <inheritdoc/>
+        public async Task SendAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = false,
+            CancellationToken token = default)
+        {
+            using var context = await OperationContext.GetOrCreate(auth.GetCurrentFlow, async (x) => x.SetUserId(await auth.GetCurrentUserId()));
+            await commandBus.SendAsync(recipientId, command, queue, timeout, fireAndForget, token);
+        }
+
+        /// <inheritdoc/>
+        public async Task QueueAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = true,
+            CancellationToken token = default)
+        {
+            using var context = await OperationContext.GetOrCreate(auth.GetCurrentFlow, async (x) => x.SetUserId(await auth.GetCurrentUserId()));
+            await commandBus.QueueAsync(recipientId, command, queue, timeout, fireAndForget, token);
+        }
+
         /// <summary>
         /// Sends a command asynchronously to a recipient, automatically setting the current user ID in the operation context.
         /// </summary>

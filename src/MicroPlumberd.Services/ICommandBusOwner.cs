@@ -16,4 +16,9 @@ public interface ICommandBusOwner : IDisposable
     /// <returns>A task representing the asynchronous send operation.</returns>
     Task SendAsync(object recipientId, object command, TimeSpan? timeout = null, bool fireAndForget = false,
         CancellationToken token = default);
+
+    /// <summary>Sends a command to a named queue through the rented bus.</summary>
+    Task SendAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = false,
+        CancellationToken token = default)
+        => throw new NotSupportedException($"{GetType().Name} does not support named command queues.");
 }

@@ -87,6 +87,30 @@ internal class InProcCommandBusDecorator : ICommandBus
         await ExecuteInProc(recipientId, command);
     }
 
+    /// <inheritdoc/>
+    public Task SendAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null,
+        bool fireAndForget = false, CancellationToken token = default)
+    {
+        ThrowIfInProc(command, queue);
+        return _next.SendAsync(recipientId, command, queue, timeout, fireAndForget, token);
+    }
+
+    /// <inheritdoc/>
+    public Task QueueAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null,
+        bool fireAndForget = true, CancellationToken token = default)
+    {
+        ThrowIfInProc(command, queue);
+        return _next.QueueAsync(recipientId, command, queue, timeout, fireAndForget, token);
+    }
+
+    /// <summary>An in-process command is executed on the sender, at once: no queue exists there. Saying so beats ignoring the queue silently.</summary>
+    private void ThrowIfInProc(object command, CommandQueue queue)
+    {
+        if (_registry.IsRegistered(command.GetType()))
+            throw new InvalidOperationException(
+                $"Command {command.GetType().Name} was sent to the named queue '{queue.NameOrThrow()}', but its type is registered for in-process execution, where no queue exists. Send it without a queue, or remove its in-process registration.");
+    }
+
     private async Task ExecuteInProc(object recipientId, object command)
     {
         var commandType = command.GetType();
