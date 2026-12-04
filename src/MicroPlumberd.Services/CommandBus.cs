@@ -111,24 +111,59 @@ internal class CommandBus : ICommandBus, IEventHandler
         await scope.SendAsync(recipientId, command, timeout ?? TimeSpan.FromDays(7), fireAndForget, token);
     }
     /// <inheritdoc/>
-    public async Task SendAsync(object recipientId, object command, TimeSpan? timeout = null, bool fireAndForget = false, CancellationToken token = default)
+    public async Task QueueAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = true, CancellationToken token = default)
+    {
+        queue.NameOrThrow();   // default(CommandQueue) is not a queue
+        using var scope = await _pool.RentScope(token);
+        await scope.SendAsync(recipientId, command, queue, timeout ?? TimeSpan.FromDays(7), fireAndForget, token);
+    }
+    /// <inheritdoc/>
+    public Task SendAsync(object recipientId, object command, TimeSpan? timeout = null, bool fireAndForget = false, CancellationToken token = default)
+        => SendCore(recipientId, command, null, timeout, fireAndForget, token);
+
+    /// <inheritdoc/>
+    public Task SendAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = false, CancellationToken token = default)
+    {
+        // default(CommandQueue) is not a queue and is refused.
+        return SendCore(recipientId, command, queue.NameOrThrow(), timeout, fireAndForget, token);
+    }
+
+    /// <param name="queue">The named queue, or null: no queue, the command runs beside everything else.</param>
+    private async Task SendCore(object recipientId, object command, string? queue, TimeSpan? timeout, bool fireAndForget, CancellationToken token)
     {
         var commandId = GetCommandId(command);
         using var context = OperationContext.GetOrCreate(Flow.Component);
+
+        // A handler running in a queue that sends to the SAME queue and waits would wait for itself.
+        if (queue is not null && !fireAndForget && string.Equals(context.Context.GetCommandQueue(), queue, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"A command running in the queue '{queue}' sent {command.GetType().Name} to the same queue and waits for it: it would wait for itself. Send it fire-and-forget, or to another queue.");
 
         var causationId = context.Context.GetCausationId() ?? commandId;
         var userId = context.Context.GetUserId();
         var correlationId = context.Context.GetCorrelationId() ?? commandId;
         var retById = IdDuckTyping.Instance.TryGetGuidId(command, out var id) ? id : correlationId;
 
-        var metadata = new
-        {
-            CorrelationId =  (Guid)correlationId!, 
-            CausationId = (Guid)causationId!,
-            RecipientId = recipientId.ToString(),
-            SessionId = SessionId,
-            UserId = userId
-        };
+        // A send to a NAMED queue carries the queue's name; the handler service orders by it.
+        // Without a queue the metadata is exactly what it has always been.
+        object metadata = queue is null
+            ? new
+            {
+                CorrelationId = (Guid)correlationId!,
+                CausationId = (Guid)causationId!,
+                RecipientId = recipientId.ToString(),
+                SessionId = SessionId,
+                UserId = userId
+            }
+            : new
+            {
+                CorrelationId = (Guid)correlationId!,
+                CausationId = (Guid)causationId!,
+                RecipientId = recipientId.ToString(),
+                SessionId = SessionId,
+                UserId = userId,
+                Queue = queue
+            };
 
         var executionResults = new CommandExecutionResults();
         if (!_handlers.TryAdd(retById, executionResults))
@@ -149,7 +184,7 @@ internal class CommandBus : ICommandBus, IEventHandler
         {
             if (!receivedReturn)
             {
-                _handlers.TryRemove(metadata.CausationId, out var v);
+                _handlers.TryRemove((Guid)causationId!, out var v);
                 throw new TimeoutException("Command execution timeout.");
             }
             else if (executionResults.ErrorData != null)

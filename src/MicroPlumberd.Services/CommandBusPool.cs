@@ -30,6 +30,11 @@ class CommandBusPool : IAsyncDisposable, ICommandBusPool
         /// </summary>
         /// <param name="parent">The parent pool that owns this instance.</param>
         /// <param name="cb">The command bus instance.</param>
+        public Task SendAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = false,
+            CancellationToken token = default)
+        {
+            return _commandBus.SendAsync(recipientId, command, queue, timeout, fireAndForget, token);
+        }
         internal CommandBusOwner(CommandBusPool parent, ICommandBus cb)
         {
             _parent = parent;

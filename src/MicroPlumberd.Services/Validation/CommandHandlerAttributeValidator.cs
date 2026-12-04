@@ -39,6 +39,19 @@ class CommandBusAttributeValidator(ICommandBus cb, IServiceProvider sp) : IComma
         Validator.ValidateObject(command, validationContext, true);
         return cb.QueueAsync(recipientId, command, timeout, fireAndForget, token);
     }
+    public async Task SendAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = false, CancellationToken token = default)
+    {
+        var validationContext = new ValidationContext(command, sp, null);
+        Validator.ValidateObject(command, validationContext, true);
+        await cb.SendAsync(recipientId, command, queue, timeout, fireAndForget, token);
+    }
+
+    public Task QueueAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = true, CancellationToken token = default)
+    {
+        var validationContext = new ValidationContext(command, sp, null);
+        Validator.ValidateObject(command, validationContext, true);
+        return cb.QueueAsync(recipientId, command, queue, timeout, fireAndForget, token);
+    }
     public void Dispose(){}
     public ValueTask DisposeAsync()
     {
