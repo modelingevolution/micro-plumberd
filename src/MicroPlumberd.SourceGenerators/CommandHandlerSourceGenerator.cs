@@ -69,15 +69,28 @@ namespace MicroPlumberd.SourceGenerators
 
             if (classSymbol is null) return null;
 
-            // Check if class has [CommandHandler] attribute
+            // Check that THIS declaration carries the [CommandHandler] attribute. The symbol's attributes are those of all
+            // partial declarations, so without this check every other partial declaration that has some attribute list would
+            // generate the same file again.
             bool hasCommandHandlerAttribute = classSymbol.GetAttributes()
-                .Any(ad => ad.AttributeClass?.Name == CommandHandlerAttributeName ||
-                          ad.AttributeClass?.Name == CommandHandlerAttributeShortName);
+                .Any(ad => (ad.AttributeClass?.Name == CommandHandlerAttributeName ||
+                            ad.AttributeClass?.Name == CommandHandlerAttributeShortName) &&
+                           ad.ApplicationSyntaxReference is { } reference &&
+                           reference.SyntaxTree == classDecl.SyntaxTree &&
+                           classDecl.AttributeLists.Any(list => list.Span.Contains(reference.Span)));
 
             if (!hasCommandHandlerAttribute) return null;
 
-            // Find all public Handle methods with 2 parameters
-            var handleMethods = classDecl.Members
+            // Every partial declaration of the class, in the compilation's order (for a class declared once this is exactly
+            // the attributed declaration, so its output is unchanged).
+            var declarations = classSymbol.DeclaringSyntaxReferences
+                .Select(r => r.GetSyntax())
+                .OfType<ClassDeclarationSyntax>()
+                .ToImmutableArray();
+
+            // Find all public Handle methods with 2 parameters, in every partial declaration
+            var handleMethods = declarations
+                .SelectMany(d => d.Members)
                 .OfType<MethodDeclarationSyntax>()
                 .Where(m => m.Identifier.ValueText == "Handle" &&
                            m.ParameterList.Parameters.Count == 2 &&
@@ -122,9 +135,12 @@ namespace MicroPlumberd.SourceGenerators
                 ? classSymbol.ContainingNamespace.ToDisplayString()
                 : string.Empty;
 
-            // Collect using directives
-            var usings = classDecl.SyntaxTree.GetRoot()
-                .DescendantNodes()
+            // Collect using directives of every file that declares the class (a Handle method in another file names its
+            // command and id types by that file's usings)
+            var usings = declarations
+                .Select(d => d.SyntaxTree)
+                .Distinct()
+                .SelectMany(tree => tree.GetRoot().DescendantNodes())
                 .OfType<UsingDirectiveSyntax>()
                 .Select(u => u.ToString())
                 .Distinct()
