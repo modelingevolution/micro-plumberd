@@ -12,7 +12,10 @@ namespace MicroPlumberd.Tests.Integration.Services;
 /// <summary>
 /// A named queue keeps the SEND order ACROSS command types: one handler with four command types, commands of all four sent in a known order on ONE
 /// named queue (each send awaiting its append), then the handler service restarted and more sent. Handled order must equal send order for every
-/// command handled. The store: the one named by MP_TEST_STORE (a connection string), else a KurrentDB this test starts in Docker.
+/// command handled. As on a store used before: the store already holds commands of these types (planted history) and the handler service's
+/// app command stream is new, so the service's source catches up while the test's commands arrive (on 1.4.0 its join projection over one
+/// $et stream per type interleaves by type then). The store: the one named by MP_TEST_STORE (a connection string), else a KurrentDB this test
+/// starts in Docker.
 /// </summary>
 public class NamedQueueOrderAcrossTypesIntegrationTests(EventStoreServer eventStore, ITestOutputHelper output)
     : IClassFixture<EventStoreServer>, IAsyncLifetime
@@ -20,10 +23,13 @@ public class NamedQueueOrderAcrossTypesIntegrationTests(EventStoreServer eventSt
     private static readonly string? External = Environment.GetEnvironmentVariable("MP_TEST_STORE");
     private KurrentDBClientSettings Settings => External is { } c ? KurrentDBClientSettings.Create(c) : eventStore.GetEventStoreSettings();
 
+    private readonly string _appStream = $">mp-test-queue-order-{Guid.NewGuid():N}";
+
     private async Task<TestAppHost> StartServerAsync()
     {
         var server = new TestAppHost(output);
-        server.Configure(x => x.AddPlumberd(Settings).AddCommandHandler<OrderedKindsCommandHandler>());
+        server.Configure(x => x.AddPlumberd(Settings, (sp, c) => c.Conventions.ServicesConventions().AppCommandStreamConvention = () => _appStream)
+            .AddCommandHandler<OrderedKindsCommandHandler>());
         await server.StartAsync();
         await server.Host.Services.GetRequiredService<ICommandHandlerReadiness>().WhenSubscribed.WaitAsync(TimeSpan.FromSeconds(60));
         return server;
@@ -46,6 +52,23 @@ public class NamedQueueOrderAcrossTypesIntegrationTests(EventStoreServer eventSt
         while (DateTime.UtcNow < until && !want.IsSubsetOf(OrderedKindsLog.Read(key))) await Task.Delay(50);
     }
 
+    /// <summary>History: <paramref name="perType"/> commands of each of the four types for ANOTHER recipient, in a stream of their own, appended
+    /// before the handler service starts (what earlier runs leave in a store). No session: nobody waits for them.</summary>
+    private async Task PlantHistoryAsync(int perType)
+    {
+        await using var client = new KurrentDBClient(Settings);
+        var other = Guid.NewGuid().ToString("N");
+        var events = Enumerable.Range(0, perType * 4).Select(i =>
+        {
+            var type = (i % 4) switch { 0 => nameof(OrderedKindA), 1 => nameof(OrderedKindB), 2 => nameof(OrderedKindC), _ => nameof(OrderedKindD) };
+            var data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { Id = Guid.NewGuid(), Index = -1 });
+            var meta = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { RecipientId = other, SessionId = Guid.Empty });
+            return new EventData(Uuid.NewUuid(), type, data, meta);
+        }).ToList();
+        foreach (var chunk in events.Chunk(500))
+            await client.AppendToStreamAsync($"mp-test-history-{other}", StreamState.Any, chunk);
+    }
+
     [Fact]
     public async Task Four_command_types_on_one_named_queue_are_handled_in_send_order_across_types_and_across_a_restart()
     {
@@ -55,6 +78,7 @@ public class NamedQueueOrderAcrossTypesIntegrationTests(EventStoreServer eventSt
         var bus = (await client.Configure(x => x.AddPlumberd(Settings, (sp, c) => c.ServicesConfig().DefaultTimeout = TimeSpan.FromSeconds(30))).StartAsync())
             .GetRequiredService<ICommandBus>();
 
+        await PlantHistoryAsync(1000);
         var server = await StartServerAsync();
         await SendAsync(bus, key, queue, 0, 60);
         await WaitForAsync(key, Enumerable.Range(0, 60), TimeSpan.FromSeconds(60));
