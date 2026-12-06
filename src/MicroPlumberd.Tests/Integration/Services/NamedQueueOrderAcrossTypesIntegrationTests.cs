@@ -1,0 +1,81 @@
+using FluentAssertions;
+using KurrentDB.Client;
+using MicroPlumberd.Services;
+using MicroPlumberd.Testing;
+using MicroPlumberd.Tests.App.Srv;
+using MicroPlumberd.Tests.Utils;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit.Abstractions;
+
+namespace MicroPlumberd.Tests.Integration.Services;
+
+/// <summary>
+/// A named queue keeps the SEND order ACROSS command types: one handler with four command types, commands of all four sent in a known order on ONE
+/// named queue (each send awaiting its append), then the handler service restarted and more sent. Handled order must equal send order for every
+/// command handled. The store: the one named by MP_TEST_STORE (a connection string), else a KurrentDB this test starts in Docker.
+/// </summary>
+public class NamedQueueOrderAcrossTypesIntegrationTests(EventStoreServer eventStore, ITestOutputHelper output)
+    : IClassFixture<EventStoreServer>, IAsyncLifetime
+{
+    private static readonly string? External = Environment.GetEnvironmentVariable("MP_TEST_STORE");
+    private KurrentDBClientSettings Settings => External is { } c ? KurrentDBClientSettings.Create(c) : eventStore.GetEventStoreSettings();
+
+    private async Task<TestAppHost> StartServerAsync()
+    {
+        var server = new TestAppHost(output);
+        server.Configure(x => x.AddPlumberd(Settings).AddCommandHandler<OrderedKindsCommandHandler>());
+        await server.StartAsync();
+        await server.Host.Services.GetRequiredService<ICommandHandlerReadiness>().WhenSubscribed.WaitAsync(TimeSpan.FromSeconds(60));
+        return server;
+    }
+
+    private static object Kind(int i) => (i % 4) switch
+    {
+        0 => new OrderedKindA { Index = i }, 1 => new OrderedKindB { Index = i }, 2 => new OrderedKindC { Index = i }, _ => new OrderedKindD { Index = i },
+    };
+
+    private static async Task SendAsync(ICommandBus bus, string key, CommandQueue queue, int from, int count)
+    {
+        for (var i = from; i < from + count; i++) await bus.SendAsync(key, Kind(i), queue, fireAndForget: true);
+    }
+
+    private static async Task WaitForAsync(string key, IEnumerable<int> indices, TimeSpan within)
+    {
+        var want = indices.ToHashSet();
+        var until = DateTime.UtcNow + within;
+        while (DateTime.UtcNow < until && !want.IsSubsetOf(OrderedKindsLog.Read(key))) await Task.Delay(50);
+    }
+
+    [Fact]
+    public async Task Four_command_types_on_one_named_queue_are_handled_in_send_order_across_types_and_across_a_restart()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        CommandQueue queue = $"test/{key}";
+        using var client = new TestAppHost(output);
+        var bus = (await client.Configure(x => x.AddPlumberd(Settings, (sp, c) => c.ServicesConfig().DefaultTimeout = TimeSpan.FromSeconds(30))).StartAsync())
+            .GetRequiredService<ICommandBus>();
+
+        var server = await StartServerAsync();
+        await SendAsync(bus, key, queue, 0, 60);
+        await WaitForAsync(key, Enumerable.Range(0, 60), TimeSpan.FromSeconds(60));
+        await server.Host.StopAsync();
+        server.Dispose();
+
+        await SendAsync(bus, key, queue, 60, 20);   // while no handler service runs
+        server = await StartServerAsync();
+        await SendAsync(bus, key, queue, 80, 20);
+        await WaitForAsync(key, Enumerable.Range(80, 20), TimeSpan.FromSeconds(60));
+        await Task.Delay(2000);
+        await server.Host.StopAsync();
+        server.Dispose();
+
+        var handled = OrderedKindsLog.Read(key);
+        output.WriteLine($"handled {handled.Length}: {string.Join(",", handled)}");
+        handled.Should().Contain(Enumerable.Range(0, 60), "every command sent while the handler ran was handled").And.Contain(Enumerable.Range(80, 20));
+        handled.Should().BeInAscendingOrder("a named queue keeps the send order across command types");
+    }
+
+    public async Task InitializeAsync() { if (External is null) await eventStore.StartInDocker(); }
+
+    public async Task DisposeAsync() => await eventStore.DisposeAsync();
+}
