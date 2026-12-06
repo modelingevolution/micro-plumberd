@@ -96,6 +96,7 @@ public class NamedQueueOrderAcrossTypesIntegrationTests(EventStoreServer eventSt
         var handled = OrderedKindsLog.Read(key);
         output.WriteLine($"handled {handled.Length}: {string.Join(",", handled)}");
         handled.Should().Contain(Enumerable.Range(0, 60), "every command sent while the handler ran was handled").And.Contain(Enumerable.Range(80, 20));
+        handled.Should().OnlyHaveUniqueItems("each command is handled once: no second delivery, also not by the service that was stopped");
         handled.Should().BeInAscendingOrder("a named queue keeps the send order across command types");
     }
 
