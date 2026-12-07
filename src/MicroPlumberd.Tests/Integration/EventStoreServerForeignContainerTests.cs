@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Docker.DotNet;
 using Docker.DotNet.Models;
 using FluentAssertions;
@@ -22,7 +21,7 @@ public class EventStoreServerForeignContainerTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var liveForeignOwner = EventStoreServer.OwnerOf(1, Process.GetProcessById(1).StartTime);
+        var liveForeignOwner = EventStoreServer.OwnerOf(1);
         _planted = (await _docker.Containers.CreateContainerAsync(new CreateContainerParameters
         {
             Image = "docker.kurrent.io/kurrent-latest/kurrentdb:latest",

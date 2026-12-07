@@ -32,7 +32,7 @@ public class EventStoreServerLeakTests : IDisposable
 
         var own = (await _docker.Containers.InspectContainerAsync(server.ContainerName)).Config.Labels;
         own[EventStoreServer.OwnerLabel].Should().Be(
-            $"{Environment.MachineName}/{Environment.ProcessId}/{Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks}",
+            EventStoreServer.OwnerOf(Environment.ProcessId),
             "a container whose owner cannot be read back as THIS process would be reaped from under it, or never");
 
         await server.DisposeAsync();
@@ -55,13 +55,27 @@ public class EventStoreServerLeakTests : IDisposable
         (await Count(server.ContainerName)).Should().Be(0, "nobody else holds it to dispose");
     }
 
+    [Fact]
+    public void LiveLinuxOwnerIsNotReapedWhenALegacyLabelHasADifferentWallClockStartTime()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+
+        using var process = Process.GetCurrentProcess();
+        var legacyTicks = process.StartTime.ToUniversalTime().Ticks + TimeSpan.TicksPerMillisecond;
+        var legacyOwner = $"{Environment.MachineName}/{process.Id}/{legacyTicks}";
+
+        EventStoreServer.IsDeadOwnerOnThisMachine(legacyOwner).Should().BeFalse();
+        EventStoreServer.IsDeadOwnerOnThisMachine(EventStoreServer.OwnerOf(process.Id)).Should().BeFalse();
+        EventStoreServer.IsDeadOwnerOnThisMachine($"{Environment.MachineName}/{process.Id}/linux:0").Should().BeTrue();
+    }
+
     /// <summary>A killed process disposes nothing: the next start on this machine removes its containers.</summary>
     [Fact]
     public async Task AContainerOfADeadProcessIsReaped_ALiveOnesAndAnUnlabelledOneAreNot()
     {
         var dead = await PlantAsync($"{_tag}-dead", owner: await DeadOwnerAsync());
         var live = await PlantAsync($"{_tag}-live",
-            owner: $"{Environment.MachineName}/{Environment.ProcessId}/{Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks}");
+            owner: EventStoreServer.OwnerOf(Environment.ProcessId));
         var otherMachine = await PlantAsync($"{_tag}-elsewhere", owner: "some-other-machine/1/1");
         var unlabelled = await PlantAsync($"{_tag}-foreign", owner: null);
 
