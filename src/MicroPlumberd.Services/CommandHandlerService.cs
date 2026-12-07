@@ -100,12 +100,22 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     /// <paramref name="lookBack"/>; the end when it is zero.</summary>
     private async Task<FromAll> StartOfLookBackAsync(string index, TimeSpan lookBack, CancellationToken token)
     {
-        if (lookBack <= TimeSpan.Zero) return FromAll.End;
+        if (lookBack <= TimeSpan.Zero) return await EndOfLogAsync(token);
         var since = DateTime.UtcNow - lookBack;
         await foreach (var indexed in plumber.Client.ReadAllAsync(Direction.Backwards, Position.End, StreamFilter.Prefix(index),
                            maxCount: long.MaxValue, resolveLinkTos: false, cancellationToken: token))
             if (indexed.Event.Created < since)
                 return FromAll.After(indexed.Event.Position);
+        return FromAll.Start;
+    }
+
+    /// <summary>The end as a concrete position, read once at start. The moving <see cref="FromAll.End"/> would be taken again at each
+    /// reconnect until the first delivery, so a subscription dropped before it would skip the commands written while it was down.</summary>
+    private async Task<FromAll> EndOfLogAsync(CancellationToken token)
+    {
+        await foreach (var last in plumber.Client.ReadAllAsync(Direction.Backwards, Position.End, maxCount: 1, resolveLinkTos: false,
+                           cancellationToken: token))
+            return FromAll.After(last.Event.Position);
         return FromAll.Start;
     }
 

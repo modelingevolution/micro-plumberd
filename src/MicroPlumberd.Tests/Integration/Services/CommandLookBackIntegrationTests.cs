@@ -1,4 +1,5 @@
 using FluentAssertions;
+using KurrentDB.Client;
 using MicroPlumberd.Services;
 using MicroPlumberd.Testing;
 using MicroPlumberd.Tests.App.Srv;
@@ -26,12 +27,12 @@ public class CommandLookBackIntegrationTests(EventStoreServer eventStore, ITestO
         return (await host.Configure(x => x.AddPlumberd(eventStore.GetEventStoreSettings())).StartAsync()).GetRequiredService<ICommandBus>();
     }
 
-    private async Task StartHandlerAsync(Action<IServicesConfig>? configure = null)
+    private async Task StartHandlerAsync(Action<IServicesConfig>? configure = null, KurrentDBClientSettings? settings = null)
     {
         var host = new TestAppHost(output);
         _hosts.Add(host);
         var destination = $">lookback-{Guid.NewGuid():N}";
-        host.Configure(x => x.AddPlumberd(eventStore.GetEventStoreSettings(), (_, c) =>
+        host.Configure(x => x.AddPlumberd(settings ?? eventStore.GetEventStoreSettings(), (_, c) =>
             {
                 c.Conventions.ServicesConventions().AppCommandStreamConvention = () => destination;
                 configure?.Invoke(c.ServicesConfig());
@@ -76,6 +77,22 @@ public class CommandLookBackIntegrationTests(EventStoreServer eventStore, ITestO
         await bus.SendAsync(key, new OrderedKindB { Index = 1 }, fireAndForget: true);
 
         (await HandledAsync(key, 1)).Should().Equal([1], "written before the start: not handled; written after: handled");
+    }
+
+    [Fact]
+    public async Task With_a_look_back_of_zero_a_command_written_while_the_subscription_is_down_before_its_first_delivery_is_handled()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        var bus = await StartSenderAsync();
+        await using var link = new TcpLink(eventStore.HttpPort);   // the handler reaches the store only through this link
+        await StartHandlerAsync(c => c.CommandLookBack = TimeSpan.Zero,
+            KurrentDBClientSettings.Create(new UriBuilder(eventStore.HttpUrl) { Port = link.Port }.Uri.ToString()));
+
+        link.Cut();   // the subscription drops before it delivered anything; the store runs on
+        await bus.SendAsync(key, new OrderedKindA { Index = 1 }, fireAndForget: true);
+        link.Restore();
+
+        (await HandledAsync(key, 1)).Should().Equal([1], "a command written while the subscription was down is handled after it reconnects");
     }
 
     public async Task InitializeAsync() => await eventStore.StartInDocker();
