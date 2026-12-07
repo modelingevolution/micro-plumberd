@@ -184,14 +184,20 @@ internal class CommandBus : ICommandBus, IEventHandler
         if (fireAndForget)
             return;
         
-        bool receivedReturn = await executionResults.IsReady.Task.WaitAsync(timeout ?? _plumber.Config.ServicesConfig().DefaultTimeout, token);
+        bool receivedReturn;
+        try
+        {
+            receivedReturn = await executionResults.IsReady.Task.WaitAsync(timeout ?? _plumber.Config.ServicesConfig().DefaultTimeout, token);
+        }
+        finally
+        {
+            // The wait is over: the same command id may be sent again at once (each send is a new command, design.md G2).
+            _handlers.TryRemove(KeyValuePair.Create(retById, executionResults));
+        }
         if (!executionResults.IsSuccess)
         {
             if (!receivedReturn)
-            {
-                _handlers.TryRemove((Guid)causationId!, out var v);
                 throw new TimeoutException("Command execution timeout.");
-            }
             else if (executionResults.ErrorData != null)
                 throw FaultException.Create(executionResults.ErrorMessage, executionResults.ErrorData, (int)executionResults.ErrorCode);
             throw new FaultException(executionResults.ErrorMessage);
@@ -245,7 +251,7 @@ internal class CommandBus : ICommandBus, IEventHandler
         {
             if (await results.Handle(m, ev))
             {
-                _handlers.TryRemove(causationId, out var x);
+                _handlers.TryRemove(KeyValuePair.Create(causationId, results));   // only this send's waiter, not a later resend's
                 _log.LogDebug("Command execution confirmed: {CommandType}", ev.GetType().GetFriendlyName());
             }
         } 
