@@ -63,7 +63,7 @@ public class CommandBusTests : IClassFixture<EventStoreServer>
             .StartAsync();
 
         var plumber = client.GetRequiredService<IPlumberInstance>();
-        var bus = new CommandBus(plumber, client.GetRequiredService<ICommandBusPool>(), NullLogger<CommandBus>.Instance);
+        var bus = new CommandBus(plumber, client.GetRequiredService<PlumberEngine>(), client.GetRequiredService<ICommandBusPool>(), NullLogger<CommandBus>.Instance);
 
         // An earlier set-up attempt that landed its first metadata write.
         var streamIn = plumber.Config.Conventions.ServicesConventions().SessionInStreamFromSessionIdConvention(bus.SessionId);
