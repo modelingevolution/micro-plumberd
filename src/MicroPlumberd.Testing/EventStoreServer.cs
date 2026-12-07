@@ -47,7 +47,7 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
     internal static Func<EventStoreServer, KurrentDBClientSettings, TimeSpan, Task> WaitReady { get; set; } =
         (_, settings, budget) => settings.WaitUntilReady(budget);
     private static readonly ConcurrentDictionary<EventStoreServer, byte> Undisposed = new();
-    private static readonly string CurrentOwner = OwnerOf(Environment.ProcessId, Process.GetCurrentProcess().StartTime);
+    private static readonly string CurrentOwner = OwnerOf(Environment.ProcessId);
 
     static EventStoreServer() => AppDomain.CurrentDomain.ProcessExit += (_, _) => RemoveUndisposed();
 
@@ -279,13 +279,35 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
             {
                 // Another process reaped it first.
             }
+            catch (DockerApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict
+                && ex.ResponseBody?.Contains("is already in progress", StringComparison.Ordinal) == true)
+            {
+                // Another process is still removing this orphan.
+            }
         }
 
         return removed;
     }
 
-    internal static string OwnerOf(int pid, DateTime processStart) =>
-        $"{Environment.MachineName}/{pid}/{processStart.ToUniversalTime().Ticks}";
+    private const string LinuxStartPrefix = "linux:";
+
+    internal static string OwnerOf(int pid)
+    {
+        if (OperatingSystem.IsLinux())
+            return $"{Environment.MachineName}/{pid}/{LinuxStartPrefix}{ReadLinuxStartTime(pid)}";
+
+        using var process = Process.GetProcessById(pid);
+        return $"{Environment.MachineName}/{pid}/{process.StartTime.ToUniversalTime().Ticks}";
+    }
+
+    private static long ReadLinuxStartTime(int pid)
+    {
+        // Field 22 is the kernel start time in clock ticks since boot. Process.StartTime adds a
+        // per-process wall clock estimate of boot time, so two live test hosts can disagree.
+        var stat = File.ReadAllText($"/proc/{pid}/stat");
+        var fields = stat[(stat.LastIndexOf(')') + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return long.Parse(fields[19], System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     /// <summary>
     /// True only when the owner is on this machine and its process is gone — or the pid now belongs to a
@@ -296,12 +318,23 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
     {
         var parts = owner.Split('/');
         if (parts.Length != 3 || parts[0] != Environment.MachineName) return false;
-        if (!int.TryParse(parts[1], out var pid) || !long.TryParse(parts[2], out var startTicks)) return false;
+        if (!int.TryParse(parts[1], out var pid)) return false;
+        var identity = parts[2].AsSpan();
+        var linuxIdentity = identity.StartsWith(LinuxStartPrefix, StringComparison.Ordinal);
+        if (!long.TryParse(linuxIdentity ? identity[LinuxStartPrefix.Length..] : identity, out var startTicks))
+            return false;
 
         try
         {
             using var process = Process.GetProcessById(pid);
-            return process.StartTime.ToUniversalTime().Ticks != startTicks;
+            if (OperatingSystem.IsLinux())
+            {
+                // Older labels remain eligible once the PID exits. Their wall clock value cannot
+                // safely distinguish a reused PID from a live process seen by another test host.
+                return linuxIdentity && ReadLinuxStartTime(pid) != startTicks;
+            }
+
+            return !linuxIdentity && process.StartTime.ToUniversalTime().Ticks != startTicks;
         }
         catch (ArgumentException)
         {
