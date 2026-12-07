@@ -35,6 +35,29 @@ public class AtMostOncePerSentCommandTests(EventStoreServer store, ITestOutputHe
         GuaranteeProbeLog.Read(key).Select(x => x.Index).Should().Equal(Enumerable.Range(0, 20), "each command ran once, none again after the restart");
     }
 
+    /// <summary>A crash after Started (the handler was entered, no result was written) and a restart inside the window: the
+    /// command is not called again; session-out holds its Started and no result (indeterminate).
+    /// Mutant: admit when Started is found without a result → the command runs a second time.</summary>
+    [Fact]
+    public async Task A_crash_after_Started_is_not_called_again_after_a_restart()
+    {
+        var key = NewKey(); var destination = $"dst{key}";
+        var handler = await _h.StartHandlerAsync(destination);
+        var sender = await _h.StartSenderAsync();
+        using (var bus = await sender.RentScope())
+            await bus.SendAsync(key, GuaranteeHarness.Probe(GuaranteeProbeCommandHandler.Hangs, key), fireAndForget: true);
+        (await GuaranteeHarness.WaitUntilAsync(() => GuaranteeProbeLog.Read(key).Length == 1, TimeSpan.FromSeconds(20))).Should().BeTrue();
+        await handler.Host.StopAsync();   // the call never returned: no result
+
+        await _h.StartHandlerAsync(destination);
+        await Task.Delay(TimeSpan.FromSeconds(5));
+
+        GuaranteeProbeLog.Read(key).Should().HaveCount(1, "a command started and never finished is not called again");
+        var input = (await _h.IndexedAsync(key)).Single();
+        var records = (await _h.SessionOutAsync(Guid.Parse(input.Stream[">SessionIn-".Length..]))).Select(r => r.Type).ToList();
+        records.Should().ContainSingle(t => CommandAdmission.IsStarted(t)).And.NotContain(t => t.EndsWith("Executed", StringComparison.Ordinal));
+    }
+
     /// <summary>The same command object sent twice on one session is two sends: both run.
     /// Mutant: match the claim on the command id instead of the input event id → the second send is skipped.</summary>
     [Fact]

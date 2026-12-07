@@ -30,10 +30,13 @@ public partial class GuaranteeProbeCommandHandler(GuaranteeProbeDestination dest
     public Task Handle(string id, GuaranteeProbeC cmd) => Record(cmd.Key, cmd.Index, cmd.Id);
     public Task Handle(string id, GuaranteeProbeD cmd) => Record(cmd.Key, cmd.Index, cmd.Id);
 
-    private Task Record(string key, int index, Guid commandId)
+    /// <summary>The send index whose handler never returns: the test stops its host while the call runs (a crash after Started).</summary>
+    public const int Hangs = -1;
+
+    private async Task Record(string key, int index, Guid commandId)
     {
         GuaranteeProbeLog.Write(key, new GuaranteeInvocation(index, commandId, destination.Name));
-        return Task.CompletedTask;
+        if (index == Hangs) await Task.Delay(TimeSpan.FromMinutes(2));
     }
 }
 
