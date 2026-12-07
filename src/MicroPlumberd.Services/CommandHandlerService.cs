@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using System.Text;
 using Grpc.Core;
 using KurrentDB.Client;
 using MicroPlumberd.Utils;
@@ -19,7 +18,7 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     private readonly Dictionary<Type, IEventHandler> _handlersByCommand = new();
     private readonly IServicesConvention _serviceConventions = plumber.Config.Conventions.ServicesConventions();
     private IAsyncDisposable? _subscription;
-    private Dictionary<string, Type> _eventMapper;
+    private Dictionary<string, Type> _eventMapper = new();
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>
     /// Gets a value indicating whether the command handler service is ready to process commands.
@@ -61,20 +60,15 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                 _ready.TrySetResult();
                 return;
             }
-            this._eventMapper = _handlersByCommand.Keys.ToDictionary(x => x.Name);
-            var events = _handlersByCommand.Keys.Select(x => x.Name).ToArray();
-
-            var settings = plumber.Config.Conventions.ServicesConventions();
-            var outputStream = settings.AppCommandStreamConvention();
-
-            if (settings.AreCommandHandlersExecutedPersistently())
-                this._subscription = await plumber.SubscribeEventHandlerPersistently(MapCommandType, events, this,
-                    outputStream, AppDomain.CurrentDomain.FriendlyName, StreamPosition.End, true, token: stoppingToken);
-            else
-                this._subscription = await SubscribeToCommandIndexAsync(stoppingToken);
+            _eventMapper = _handlersByCommand.Keys.ToDictionary(x => x.Name);
+            _subscription = _serviceConventions.AreCommandHandlersExecutedPersistently()
+                ? await plumber.SubscribeEventHandlerPersistently(MapCommandType, _eventMapper.Keys.ToArray(), this,
+                    _serviceConventions.AppCommandStreamConvention(), AppDomain.CurrentDomain.FriendlyName, StreamPosition.End, true,
+                    token: stoppingToken)
+                : await SubscribeToCommandIndexAsync(stoppingToken);
             _ready.TrySetResult();
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException)
         {
             _ready.TrySetCanceled();
         }
@@ -151,17 +145,8 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     /// <returns>True if the mapping succeeded; otherwise, false.</returns>
     private bool MapCommandType(string evtType, out Type t)
     {
-        Debug.WriteLine($"Handling {evtType} command.");
-        if (_eventMapper.TryGetValue(evtType, out t))
-        {
-            Debug.WriteLine($"Handling command: {evtType}");
-            return true;
-        }
-
-        log.LogError(new StringBuilder().Append("Found unrecognized command type in app command stream. ")
-            .Append(evtType)
-            .ToString());
-
+        if (_eventMapper.TryGetValue(evtType, out t)) return true;
+        log.LogError("Found unrecognized command type in app command stream. {CommandType}", evtType);
         return false;
     }
     /// <summary>
@@ -233,29 +218,10 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                     case ErrorHandleDecision.Ignore:
                         return;
                     case ErrorHandleDecision.FailFast:
-                        var l = plumber.Config.ServiceProvider.GetService<ILogger<CommandHandlerService>>();
-                        l?.LogCritical(ex, $"CommandHandler '{executor.GetType()}' encountered unhandled exception. Most likely because of Handle methods throwing unhandled exception or because of arguments parsing/mapping.");
+                        log.LogCritical(ex, $"CommandHandler '{executor.GetType()}' encountered unhandled exception. Most likely because of Handle methods throwing unhandled exception or because of arguments parsing/mapping.");
 
                         throw new FailFastException("Fail-fast encountered. Canceling subscription and throwing unhandled exception.", ex);
                 }
             }
     }
-
-    //public async Task Handle(Metadata m, object ev)
-    //{
-    //    if (_handlersByCommand.TryGetValue(ev.GetType(), out var executor))
-    //    {
-    //        var tmp = InvocationContext.Current.Clone();
-    //        _ = Task.Run(async () =>
-    //        {
-    //            using var scope = new InvocationScope(tmp);
-    //            if(IdDuckTyping.Instance.TryGetGuidId(ev, out var id))
-    //                scope.SetCausation(id);
-    //            scope.SetUserId(m.UserId());
-    //            await executor.Handle(m, ev);
-    //        });
-    //    } 
-    //}
-
-
 }
