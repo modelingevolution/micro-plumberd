@@ -28,7 +28,13 @@ public class NamedQueueOrderAcrossTypesIntegrationTests(EventStoreServer eventSt
     private async Task<TestAppHost> StartServerAsync()
     {
         var server = new TestAppHost(output);
-        server.Configure(x => x.AddPlumberd(Settings, (sp, c) => c.Conventions.ServicesConventions().AppCommandStreamConvention = () => _appStream)
+        // Look-back zero: the restart starts at the end as 1.4.0 did, so this test sees order only. Replaying the look-back at a restart
+        // (requirement 5l, 2) runs commands again by design; CommandLookBackIntegrationTests covers it.
+        server.Configure(x => x.AddPlumberd(Settings, (sp, c) =>
+            {
+                c.Conventions.ServicesConventions().AppCommandStreamConvention = () => _appStream;
+                c.ServicesConfig().CommandLookBack = TimeSpan.Zero;
+            })
             .AddCommandHandler<OrderedKindsCommandHandler>());
         await server.StartAsync();
         await server.Host.Services.GetRequiredService<ICommandHandlerReadiness>().WhenSubscribed.WaitAsync(TimeSpan.FromSeconds(60));
