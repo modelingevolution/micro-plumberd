@@ -103,7 +103,7 @@ public class EventStoreServerLeakTests : IDisposable
 
         await _docker.Containers.CreateContainerAsync(new CreateContainerParameters
         {
-            Image = "docker.kurrent.io/kurrent-latest/kurrentdb:latest",
+            Image = "kurrentplatform/kurrentdb:26.2.3-x64-10.0-noble",
             Name = name,
             Labels = labels
         });

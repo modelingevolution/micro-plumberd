@@ -50,7 +50,7 @@ jobs:
       # The fixture pulls this itself if it is missing, but doing it here gives the pull its own step, its own
       # log and its own failure — rather than surfacing as a container-start timeout inside the first scenario.
       - name: Pull KurrentDB image
-        run: docker pull docker.kurrent.io/kurrent-latest/kurrentdb:latest
+        run: docker pull kurrentplatform/kurrentdb:26.2.3-x64-10.0-noble
 
       # Sequential is not optional: two fixtures up at once are siblings of each other's compose project and
       # the tool would correctly refuse. xunit.runner.json pins it too, so a local run behaves the same.
