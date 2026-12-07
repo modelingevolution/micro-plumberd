@@ -101,11 +101,18 @@ public interface IServicesConfig
     /// <summary>
     /// Gets or sets the default timeout for services.
     /// </summary>
-    TimeSpan DefaultTimeout { get; set; } 
+    TimeSpan DefaultTimeout { get; set; }
+
+    /// <summary>
+    /// How far back the command handler looks at start (default 30 seconds): a command older than this when its handler
+    /// starts is skipped, a younger one is handled. It applies to SendAsync and QueueAsync alike.
+    /// </summary>
+    TimeSpan CommandTimeToLive { get; set; }
 }
 class ServicesConfig : IServicesConfig
 {
     public TimeSpan DefaultTimeout { get; set; } = TimeSpan.FromMinutes(2);
+    public TimeSpan CommandTimeToLive { get; set; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>

@@ -51,7 +51,7 @@ sealed class CommandBusPoolScoped(IServiceProvider sp, int maxCount) : CommandBu
         // `number`, not `_maxCount`: the override used to ignore its own parameter. The two agree today
         // because Init() passes _maxCount, so this fixes a latent disagreement rather than a live defect.
         for (int i = 0; i < number; ++i)
-            yield return new CommandBus(pl, this, logger);
+            yield return new CommandBus(pl, _scope.ServiceProvider.GetRequiredService<PlumberEngine>(), this, logger);
     }
 
     /// <inheritdoc/>

@@ -147,7 +147,7 @@ class CommandBusPool : IAsyncDisposable, ICommandBusPool
         IPlumberApi pl = _sp.GetRequiredService<IPlumberInstance>();
         var logger = _sp.GetRequiredService<ILogger<CommandBus>>();
         for (int i = 0; i < number; ++i) 
-            yield return new CommandBus(pl,this, logger);
+            yield return new CommandBus(pl, _sp.GetRequiredService<PlumberEngine>(), this, logger);
     }
 
     /// <inheritdoc/>

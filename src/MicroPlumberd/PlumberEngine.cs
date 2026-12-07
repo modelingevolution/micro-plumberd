@@ -980,6 +980,21 @@ public class PlumberEngine : IPlumberReadOnlyConfig
     }
 
     /// <summary>
+    /// Appends ONE event under the given event id (not the event-id convention): a command send stores every send as a new
+    /// event, also when its payload repeats a command id (feature-003 design.md G2).
+    /// </summary>
+    internal async Task<IWriteResult> AppendEvent(OperationContext context, string streamId, StreamState state, Uuid eventId,
+        object evt, object? metadata, CancellationToken token)
+    {
+        var m = Conventions.GetMetadata(context, null, evt, metadata);
+        var evData = MakeEvent(context, eventId, Conventions.GetEventNameConvention(null, evt.GetType()), evt, m);
+        return await Client.AppendToStreamAsync(streamId, state, [evData], cancellationToken: token);
+    }
+
+    /// <summary>The HTTP base address of the node this engine's client connects to.</summary>
+    internal Uri HttpBaseUri => KurrentHttpEndpoint.FromSettings(_settings).BaseUri;
+
+    /// <summary>
     /// Appends a state snapshot to its designated stream, extracting ID and version from the state object.
     /// </summary>
     /// <typeparam name="T">The type of state to append.</typeparam>

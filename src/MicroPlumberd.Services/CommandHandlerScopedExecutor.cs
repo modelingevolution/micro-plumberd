@@ -322,6 +322,7 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
         //var cmdId = m.CausationId() ?? m.EventId;//(command is IId id) ? id.Uuid : m.EventId;
         var id = IdDuckTyping.Instance.GetId(command);
         var cmdId = id is Guid g ? g : Guid.Parse(id.ToString());
+        var claim = new CommandClaimMetadata(m.EventId, _serviceConventions.AppCommandStreamConvention());   // design.md G1
 
         var operationContext = OperationContext.Current ?? throw new InvalidOperationException("Operation context not set!");
         operationContext.SetRecipientId(recipientId);
@@ -339,7 +340,7 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
             var evt = new CommandExecuted() { CommandId = cmdId, Duration = sw.Elapsed };
             var evtName = $"{cmdName}Executed";
 
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
+            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName, claim);
             log.LogDebug("Command {CommandType} appended to session steam {CommandStream}.", command.GetType().Name,
                 cmdStream);
 
@@ -354,14 +355,14 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
                 Code = HttpStatusCode.BadRequest
             };
             var evtName = $"{cmdName}Failed";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
+            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName, claim);
         }
         catch (FaultException ex)
         {
             var faultData = ex.GetFaultData();
             var evt = CommandFailed.Create(cmdId, ex.Message, sw.Elapsed, (HttpStatusCode)ex.Code, faultData);
             var evtName = $"{cmdName}Failed<{faultData.GetType().Name}>";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
+            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName, claim);
             log.LogDebug(ex, "Command {CommandType}Failed<{FaultType}> appended to session steam {CommandStream}.",
                 command.GetType().Name,
                 faultData.GetType().Name,
@@ -377,7 +378,7 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
                 Code = HttpStatusCode.InternalServerError
             };
             var evtName = $"{cmdName}Failed";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
+            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName, claim);
             log.LogDebug(ex, "Command {CommandType}Failed appended to session steam {CommandStream}.", command.GetType().Name,
                 cmdStream);
         }

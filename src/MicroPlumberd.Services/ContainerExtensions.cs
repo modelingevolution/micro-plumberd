@@ -111,7 +111,7 @@ public static class ContainerExtensions
             collection.TryAddScoped<ICommandBus>(sp =>
             {
                 var pool = (CommandBusPoolScoped)sp.GetRequiredService<ICommandBusPool>();
-                var sb = new CommandBus(sp.GetRequiredService<IPlumber>(), pool,
+                var sb = new CommandBus(sp.GetRequiredService<IPlumber>(), sp.GetRequiredService<PlumberEngine>(), pool,
                     sp.GetRequiredService<ILogger<CommandBus>>());
                 pool.Init();
                 return sb;
@@ -123,7 +123,7 @@ public static class ContainerExtensions
             collection.TryAddSingleton<ICommandBus>(sp =>
             {
                 var pool = sp.GetRequiredService<ICommandBusPool>();
-                var sb = new CommandBus(sp.GetRequiredService<IPlumberInstance>(), pool,
+                var sb = new CommandBus(sp.GetRequiredService<IPlumberInstance>(), sp.GetRequiredService<PlumberEngine>(), pool,
                     sp.GetRequiredService<ILogger<CommandBus>>());
                 return sb;
             });
