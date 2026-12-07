@@ -101,11 +101,19 @@ public interface IServicesConfig
     /// <summary>
     /// Gets or sets the default timeout for services.
     /// </summary>
-    TimeSpan DefaultTimeout { get; set; } 
+    TimeSpan DefaultTimeout { get; set; }
+
+    /// <summary>
+    /// How far back the command handler looks when the application starts (default 30 seconds): commands written that long before
+    /// it subscribed are handled. Zero starts at the end, as 1.4.0 did. A restart therefore runs again the commands of its last
+    /// look-back; a handler must give the same result for a command id it sees twice, or set zero.
+    /// </summary>
+    TimeSpan CommandLookBack { get; set; }
 }
 class ServicesConfig : IServicesConfig
 {
     public TimeSpan DefaultTimeout { get; set; } = TimeSpan.FromMinutes(2);
+    public TimeSpan CommandLookBack { get; set; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>

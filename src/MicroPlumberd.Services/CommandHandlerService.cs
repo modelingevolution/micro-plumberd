@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using System.Text;
 using KurrentDB.Client;
 using MicroPlumberd.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +17,7 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     private readonly Dictionary<Type, IEventHandler> _handlersByCommand = new();
     private readonly IServicesConvention _serviceConventions = plumber.Config.Conventions.ServicesConventions();
     private IAsyncDisposable? _subscription;
-    private Dictionary<string, Type> _eventMapper;
+    private Dictionary<string, Type> _eventMapper = new();
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>
     /// Gets a value indicating whether the command handler service is ready to process commands.
@@ -60,31 +59,15 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                 _ready.TrySetResult();
                 return;
             }
-            this._eventMapper = _handlersByCommand.Keys.ToDictionary(x => x.Name);
-            var events = _handlersByCommand.Keys.Select(x => x.Name).ToArray();
-
-            var settings = plumber.Config.Conventions.ServicesConventions();
-            var outputStream = settings.AppCommandStreamConvention();
-
-            if (settings.AreCommandHandlersExecutedPersistently())
-                this._subscription = await plumber.SubscribeEventHandlerPersistently(MapCommandType, events, this,
-                    outputStream, AppDomain.CurrentDomain.FriendlyName, StreamPosition.End, true, token: stoppingToken);
-            else
-            {
-                // feature-017 design.md § slice B1: ensure the join projection, THEN read the tail (commands already
-                // linked when the tail is read are not re-handled; links the projection writes later for older commands
-                // are handled, as in 1.3.9), THEN subscribe from that number. The background subscribe, its confirmation
-                // and any re-subscribe after a drop start there, so a command appended after this point is handled.
-                plumber.LogProjectionEnsured(outputStream, await KurrentDBProjectionManagementClientExtensions.TryCreateJoinProjectionBy(
-                    plumber.ProjectionManagementClient, plumber.Client, outputStream, plumber.ProjectionRegister, events,
-                    typeof(CommandHandlerService), stoppingToken));
-                var start = await plumber.Client.TailAsync(outputStream, stoppingToken);
-                this._subscription = await plumber.SubscribeEventHandler(MapCommandType, events, this, outputStream,
-                    start, ensureOutputStreamProjection: false, stoppingToken);
-            }
+            _eventMapper = _handlersByCommand.Keys.ToDictionary(x => x.Name);
+            _subscription = _serviceConventions.AreCommandHandlersExecutedPersistently()
+                ? await plumber.SubscribeEventHandlerPersistently(MapCommandType, _eventMapper.Keys.ToArray(), this,
+                    _serviceConventions.AppCommandStreamConvention(), AppDomain.CurrentDomain.FriendlyName, StreamPosition.End, true,
+                    token: stoppingToken)
+                : await SubscribeToCommandIndexAsync(stoppingToken);
             _ready.TrySetResult();
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException)
         {
             _ready.TrySetCanceled();
         }
@@ -94,6 +77,50 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
             throw;
         }
     }
+
+    /// <summary>
+    /// feature-003 requirements 5l: commands come from the category index of the session-in streams (every sender, commit order across
+    /// command types), starting at "now minus <see cref="IServicesConfig.CommandLookBack"/>". A dropped subscription resumes after the
+    /// last command it delivered (<see cref="IndexSubscriptionState"/>, in memory); nothing is stored.
+    /// </summary>
+    private async Task<IAsyncDisposable> SubscribeToCommandIndexAsync(CancellationToken token)
+    {
+        var sessionIn = _serviceConventions.SessionInStreamFromSessionIdConvention(Guid.Empty);
+        var index = $"$idx-ce-{sessionIn[..sessionIn.IndexOf('-')]}";
+        var start = await StartOfLookBackAsync(index, plumber.Config.ServicesConfig().CommandLookBack, token);
+        log.LogInformation("Command handler {Destination} subscribes to {Index} from {Start}.",
+            _serviceConventions.AppCommandStreamConvention(), index, start);
+
+        var runner = new SubscriptionRunner(plumber, new IndexSubscriptionState(plumber.Client, index, start, null, token));
+        await runner.WithHandler(this, IsHandledCommand);
+        return runner;
+    }
+
+    /// <summary>The ONE backwards read, at application start only (5l): after the newest indexed command older than
+    /// <paramref name="lookBack"/>; the end when it is zero.</summary>
+    private async Task<FromAll> StartOfLookBackAsync(string index, TimeSpan lookBack, CancellationToken token)
+    {
+        if (lookBack <= TimeSpan.Zero) return await EndOfLogAsync(token);
+        var since = DateTime.UtcNow - lookBack;
+        await foreach (var indexed in plumber.Client.ReadAllAsync(Direction.Backwards, Position.End, StreamFilter.Prefix(index),
+                           maxCount: long.MaxValue, resolveLinkTos: false, cancellationToken: token))
+            if (indexed.Event.Created < since)
+                return FromAll.After(indexed.Event.Position);
+        return FromAll.Start;
+    }
+
+    /// <summary>The end as a concrete position, read once at start. The moving <see cref="FromAll.End"/> would be taken again at each
+    /// reconnect until the first delivery, so a subscription dropped before it would skip the commands written while it was down.</summary>
+    private async Task<FromAll> EndOfLogAsync(CancellationToken token)
+    {
+        await foreach (var last in plumber.Client.ReadAllAsync(Direction.Backwards, Position.End, maxCount: 1, resolveLinkTos: false,
+                           cancellationToken: token))
+            return FromAll.After(last.Event.Position);
+        return FromAll.Start;
+    }
+
+    /// <summary>The index holds every destination's commands: one of another type is not this handler's, and not an error.</summary>
+    private bool IsHandledCommand(string evtType, out Type t) => _eventMapper.TryGetValue(evtType, out t);
 
     /// <summary>
     /// Disposes the service; a readiness not yet completed is canceled.
@@ -112,17 +139,8 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     /// <returns>True if the mapping succeeded; otherwise, false.</returns>
     private bool MapCommandType(string evtType, out Type t)
     {
-        Debug.WriteLine($"Handling {evtType} command.");
-        if (_eventMapper.TryGetValue(evtType, out t))
-        {
-            Debug.WriteLine($"Handling command: {evtType}");
-            return true;
-        }
-
-        log.LogError(new StringBuilder().Append("Found unrecognized command type in app command stream. ")
-            .Append(evtType)
-            .ToString());
-
+        if (_eventMapper.TryGetValue(evtType, out t)) return true;
+        log.LogError("Found unrecognized command type in app command stream. {CommandType}", evtType);
         return false;
     }
     /// <summary>
@@ -188,29 +206,10 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                     case ErrorHandleDecision.Ignore:
                         return;
                     case ErrorHandleDecision.FailFast:
-                        var l = plumber.Config.ServiceProvider.GetService<ILogger<CommandHandlerService>>();
-                        l?.LogCritical(ex, $"CommandHandler '{executor.GetType()}' encountered unhandled exception. Most likely because of Handle methods throwing unhandled exception or because of arguments parsing/mapping.");
+                        log.LogCritical(ex, $"CommandHandler '{executor.GetType()}' encountered unhandled exception. Most likely because of Handle methods throwing unhandled exception or because of arguments parsing/mapping.");
 
                         throw new FailFastException("Fail-fast encountered. Canceling subscription and throwing unhandled exception.", ex);
                 }
             }
     }
-
-    //public async Task Handle(Metadata m, object ev)
-    //{
-    //    if (_handlersByCommand.TryGetValue(ev.GetType(), out var executor))
-    //    {
-    //        var tmp = InvocationContext.Current.Clone();
-    //        _ = Task.Run(async () =>
-    //        {
-    //            using var scope = new InvocationScope(tmp);
-    //            if(IdDuckTyping.Instance.TryGetGuidId(ev, out var id))
-    //                scope.SetCausation(id);
-    //            scope.SetUserId(m.UserId());
-    //            await executor.Handle(m, ev);
-    //        });
-    //    } 
-    //}
-
-
 }
