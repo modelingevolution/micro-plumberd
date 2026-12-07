@@ -64,7 +64,7 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                 ? await plumber.SubscribeEventHandlerPersistently(MapCommandType, _eventMapper.Keys.ToArray(), this,
                     _serviceConventions.AppCommandStreamConvention(), AppDomain.CurrentDomain.FriendlyName, StreamPosition.End, true,
                     token: stoppingToken)
-                : await SubscribeToCommandIndexAsync(stoppingToken);
+                : await SubscribeToCommandSourceAsync(stoppingToken);
             _ready.TrySetResult();
         }
         catch (OperationCanceledException)
@@ -78,6 +78,41 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
         }
     }
 
+    /// <summary>Selects the command source once. Only an established index subscription retires the old join.</summary>
+    private async Task<IAsyncDisposable> SubscribeToCommandSourceAsync(CancellationToken token)
+    {
+        try
+        {
+            await CommandIndexAvailability.RequireSupportedVersionAsync(plumber.HttpBaseUri, token);
+            return await SubscribeToCommandIndexAsync(token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+        {
+            log.LogWarning(ex, "Command index unavailable ({Reason}); using the legacy command join. The index requires KurrentDB 25.1 or later with indexing enabled.",
+                ex.Message);
+            return await SubscribeToLegacyCommandJoinAsync(token);
+        }
+    }
+
+    /// <summary>Uses the 1.4.0 command join and its output tail, including joins disabled by an earlier index startup.</summary>
+    private async Task<IAsyncDisposable> SubscribeToLegacyCommandJoinAsync(CancellationToken token)
+    {
+        var outputStream = _serviceConventions.AppCommandStreamConvention();
+        var events = _eventMapper.Keys.ToArray();
+        var projections = plumber.ProjectionManagementClient;
+        plumber.LogProjectionEnsured(outputStream, await KurrentDBProjectionManagementClientExtensions.TryCreateJoinProjectionBy(
+            projections, plumber.Client, outputStream, plumber.ProjectionRegister, events, typeof(CommandHandlerService), token));
+
+        if (await projections.GetStatusAsync(outputStream, cancellationToken: token) is { Status: var status }
+            && !IsEnabledProjection(status)
+            && (status.StartsWith("Stopped", StringComparison.Ordinal) || status.StartsWith("Faulted", StringComparison.Ordinal)))
+            await projections.EnableAsync(outputStream, cancellationToken: token);
+
+        var start = await plumber.Client.TailAsync(outputStream, token);
+        return await plumber.SubscribeEventHandler(MapCommandType, events, this, outputStream,
+            start, ensureOutputStreamProjection: false, token);
+    }
+
     /// <summary>
     /// feature-003 requirements 5l: commands come from the category index of the session-in streams (every sender, commit order across
     /// command types), starting at "now minus <see cref="IServicesConfig.CommandLookBack"/>". A dropped subscription resumes after the
@@ -88,13 +123,56 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
         var sessionIn = _serviceConventions.SessionInStreamFromSessionIdConvention(Guid.Empty);
         var index = $"$idx-ce-{sessionIn[..sessionIn.IndexOf('-')]}";
         var start = await StartOfLookBackAsync(index, plumber.Config.ServicesConfig().CommandLookBack, token);
-        log.LogInformation("Command handler {Destination} subscribes to {Index} from {Start}.",
-            _serviceConventions.AppCommandStreamConvention(), index, start);
-
         var runner = new SubscriptionRunner(plumber, new IndexSubscriptionState(plumber.Client, index, start, null, token));
-        await runner.WithHandler(this, IsHandledCommand);
-        return runner;
+        var subscribed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            await runner.WithHandler(this, IsHandledCommand, subscribed);
+            await subscribed.Task.WaitAsync(token);
+            log.LogInformation("Command handler {Destination} subscribes to {Index} from {Start}.",
+                _serviceConventions.AppCommandStreamConvention(), index, start);
+            await DisableLegacyJoinAsync(token);
+            return runner;
+        }
+        catch
+        {
+            await runner.DisposeAsync();
+            throw;
+        }
     }
+
+    /// <summary>Attempts to stop the 1.4.0 command join, whose projection name was its output stream.</summary>
+    private async Task DisableLegacyJoinAsync(CancellationToken token)
+    {
+        var name = _serviceConventions.AppCommandStreamConvention();
+        var client = plumber.ProjectionManagementClient;
+        try
+        {
+            await foreach (var projection in client.ListContinuousAsync(cancellationToken: token))
+            {
+                if (projection.Name != name) continue;
+
+                if (IsEnabledProjection(projection.Status))
+                {
+                    await client.DisableAsync(name, cancellationToken: token);
+                    log.LogInformation("Disabled legacy command join projection {Projection}.", name);
+                }
+
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+        {
+            log.LogWarning(ex, "Could not disable legacy command join projection {Projection}. Command index startup will continue.", name);
+        }
+    }
+
+    // Projection statistics append "(Enabled)" to a stopped or faulted projection that is still enabled.
+    private static bool IsEnabledProjection(string status) =>
+        status is "Running" or "Starting"
+        || status.StartsWith("Running/", StringComparison.Ordinal)
+        || status.StartsWith("Starting/", StringComparison.Ordinal)
+        || status.EndsWith(" (Enabled)", StringComparison.Ordinal);
 
     /// <summary>The ONE backwards read, at application start only (5l): after the newest indexed command older than
     /// <paramref name="lookBack"/>; the end when it is zero.</summary>
