@@ -308,6 +308,9 @@ public class PlumberEngine : IPlumberReadOnlyConfig
     internal UserDefinedIndex UserDefinedIndex =>
         _userDefinedIndex ??= BuildUserDefinedIndex();
 
+    /// <summary>The configured node's HTTP endpoint for public store information.</summary>
+    internal Uri HttpBaseUri => KurrentHttpEndpoint.FromSettings(_settings).BaseUri;
+
     private UserDefinedIndex BuildUserDefinedIndex()
     {
         var (baseUri, user, pass) = KurrentHttpEndpoint.FromSettings(_settings);

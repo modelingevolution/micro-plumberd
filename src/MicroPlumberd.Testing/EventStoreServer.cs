@@ -139,14 +139,21 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
     /// How long to wait for KurrentDB to answer. If it does not, the container is removed before the
     /// exception propagates: a caller whose <c>try/finally</c> starts after this call never gets to dispose it.
     /// </param>
-    public async Task<EventStoreServer> StartInDocker(bool wait, bool inMemory, TimeSpan readyTimeout)
+    public Task<EventStoreServer> StartInDocker(bool wait, bool inMemory, TimeSpan readyTimeout) =>
+        StartInDocker("docker.kurrent.io/kurrent-latest/kurrentdb:latest", "KURRENTDB", wait, inMemory, readyTimeout);
+
+    /// <summary>Starts a disposable test node using the given image and server environment variable prefix.</summary>
+    public Task<EventStoreServer> StartInDocker(string image, string configurationPrefix) =>
+        StartInDocker(image, configurationPrefix, true, true, DefaultReadyTimeout);
+
+    private async Task<EventStoreServer> StartInDocker(string image, string configurationPrefix, bool wait, bool inMemory, TimeSpan readyTimeout)
     {
         Interlocked.Increment(ref _starting);
-        try { return await StartAndWait(wait, inMemory, readyTimeout); }
+        try { return await StartAndWait(image, configurationPrefix, wait, inMemory, readyTimeout); }
         finally { Interlocked.Decrement(ref _starting); }
     }
 
-    private async Task<EventStoreServer> StartAndWait(bool wait, bool inMemory, TimeSpan readyTimeout)
+    private async Task<EventStoreServer> StartAndWait(string image, string configurationPrefix, bool wait, bool inMemory, TimeSpan readyTimeout)
     {
         await ReapOrphans(client);
 
@@ -175,14 +182,14 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
             {
                 var response = await client.Containers.CreateContainerAsync(new CreateContainerParameters()
                 {
-                    Image = "docker.kurrent.io/kurrent-latest/kurrentdb:latest",
+                    Image = image,
                     Env = new List<string>()
                     {
-                        "KURRENTDB_RUN_PROJECTIONS=All",
-                        "KURRENTDB_START_STANDARD_PROJECTIONS=true",
-                        "KURRENTDB_INSECURE=true",
-                        "KURRENTDB_ENABLE_ATOM_PUB_OVER_HTTP=true",
-                        $"KURRENTDB_MEM_DB={inMemory.ToString().ToLower()}",
+                        $"{configurationPrefix}_RUN_PROJECTIONS=All",
+                        $"{configurationPrefix}_START_STANDARD_PROJECTIONS=true",
+                        $"{configurationPrefix}_INSECURE=true",
+                        $"{configurationPrefix}_ENABLE_ATOM_PUB_OVER_HTTP=true",
+                        $"{configurationPrefix}_MEM_DB={inMemory.ToString().ToLower()}",
                     },
                     Name = ContainerName,
                     Labels = new Dictionary<string, string> { [Label] = "eventstore", [OwnerLabel] = CurrentOwner },

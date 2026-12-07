@@ -197,7 +197,11 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
         return (T)await WithHandler((IEventHandler)model, func);
     }
     
-    public async Task<IEventHandler> WithHandler(IEventHandler model, TypeEventConverter func)
+    public Task<IEventHandler> WithHandler(IEventHandler model, TypeEventConverter func) =>
+        WithHandler(model, func, null);
+
+    /// <summary>Optionally reports the initial subscription confirmation or failure to the caller.</summary>
+    internal async Task<IEventHandler> WithHandler(IEventHandler model, TypeEventConverter func, TaskCompletionSource? subscribed)
     {
         await Task.Factory.StartNew(async (_) =>
         {
@@ -211,6 +215,9 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                     {
                         switch (m)
                         {
+                            case StreamMessage.SubscriptionConfirmation:
+                                subscribed?.TrySetResult();
+                                break;
                             case StreamMessage.Event(var e):
                                 await OnEvent(func, e, model);
                                 subscription.Advance(e);
@@ -224,6 +231,14 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
 
                         }
                     }
+                    if (subscribed is { Task.IsCompleted: false })
+                        throw new InvalidOperationException("The subscription closed before confirmation.");
+                }
+                catch (Exception ex) when (subscribed is { Task.IsCompleted: false })
+                {
+                    // Startup owns the decision to use a different source. No retry loop has started.
+                    subscribed.TrySetException(ex);
+                    return;
                 }
                 catch (OperationCanceledException)
                 {
