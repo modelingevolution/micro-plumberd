@@ -26,6 +26,7 @@
     <AssemblyMetadata Include="MicroPlumberdSourceDir" Value="$(MSBuildThisFileDirectory).." />
   </ItemGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="HandlerHostDll" Value="$(MSBuildThisFileDirectory)../MicroPlumberd.Tests.HandlerHost/bin/$(Configuration)/net10.0/MicroPlumberd.Tests.HandlerHost.dll" />
     <AssemblyMetadata Include="StoreHolderDll" Value="$(MSBuildThisFileDirectory)../MicroPlumberd.Testing.StoreHolder/bin/$(Configuration)/net10.0/MicroPlumberd.Testing.StoreHolder.dll" />
   </ItemGroup>
   <ItemGroup>
@@ -60,6 +61,7 @@
     <ProjectReference Include="..\MicroPlumberd.Testing\MicroPlumberd.Testing.csproj" />
     <!-- Built, not referenced: StorePortRaceTests runs two of it as separate processes. -->
     <ProjectReference Include="..\MicroPlumberd.Testing.StoreHolder\MicroPlumberd.Testing.StoreHolder.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\MicroPlumberd.Tests.HandlerHost\MicroPlumberd.Tests.HandlerHost.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\MicroPlumberd.Tests.App.Dsl\MicroPlumberd.Tests.App.Dsl.csproj" />
     <ProjectReference Include="..\MicroPlumberd.Tests.App\MicroPlumberd.Tests.App.csproj" />
     <ProjectReference Include="..\MicroPlumberd\MicroPlumberd.csproj" />
