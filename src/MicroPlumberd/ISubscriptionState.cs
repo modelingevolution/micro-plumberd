@@ -77,3 +77,64 @@ sealed class IndexSubscriptionState : ISubscriptionState
 
     public void Dispose() => _subscription?.Dispose();
 }
+
+/// <summary>
+/// The command handler service's source of commands: filtered <c>$all</c> by the handler's command type NAMES (an exact-name
+/// <see cref="EventTypeFilter"/>), not a <c>fromStreams($et-…)</c> join projection. <c>$all</c> is in commit order, so the commands
+/// of ONE named queue arrive in the order they were appended ACROSS command types (the join over one stream per type does not keep
+/// that order on catch-up). Resumes from the last delivered event's <c>$all</c> <see cref="Position"/>.
+/// </summary>
+sealed class EventTypeSubscriptionState : ISubscriptionState
+{
+    private readonly KurrentDBClient _client;
+    private readonly SubscriptionFilterOptions _filter;
+    private readonly UserCredentials? _userCredentials;
+    private IDisposable? _subscription;
+    private FromAll _position;
+
+    /// <param name="client">The gRPC client.</param>
+    /// <param name="name">A name for logs (the handler service's app command stream).</param>
+    /// <param name="eventTypes">The command type names to deliver (exact names).</param>
+    /// <param name="start">Where to start (the <c>$all</c> tail read at start: commands appended before it are not handled).</param>
+    /// <param name="userCredentials">Optional credentials.</param>
+    /// <param name="cancellationToken">Stops the subscription loop.</param>
+    public EventTypeSubscriptionState(KurrentDBClient client, string name, IEnumerable<string> eventTypes, FromAll start,
+        UserCredentials? userCredentials, CancellationToken cancellationToken)
+    {
+        _client = client ?? throw new ArgumentNullException(nameof(client));
+        StreamName = name;
+        var exact = "^(" + string.Join("|", eventTypes.Select(System.Text.RegularExpressions.Regex.Escape)) + ")$";
+        _filter = new SubscriptionFilterOptions(EventTypeFilter.RegularExpression(exact));
+        _position = start;
+        _userCredentials = userCredentials;
+        CancellationToken = cancellationToken;
+    }
+
+    public string StreamName { get; }
+
+    public CancellationToken CancellationToken { get; }
+
+    public KurrentDBClient.StreamSubscriptionResult Subscribe()
+    {
+        var result = _client.SubscribeToAll(_position, resolveLinkTos: false, filterOptions: _filter,
+            userCredentials: _userCredentials, cancellationToken: CancellationToken);
+        _subscription = result;
+        return result;
+    }
+
+    public void Advance(ResolvedEvent e)
+    {
+        if (e.OriginalPosition is { } p) _position = FromAll.After(p);
+    }
+
+    public void Dispose() => _subscription?.Dispose();
+
+    /// <summary>The <c>$all</c> position after the last event in the store now (start when empty).</summary>
+    public static async Task<FromAll> TailAsync(KurrentDBClient client, CancellationToken token)
+    {
+        var read = client.ReadAllAsync(Direction.Backwards, Position.End, maxCount: 1, cancellationToken: token);
+        await foreach (var e in read.ConfigureAwait(false))
+            if (e.OriginalPosition is { } p) return FromAll.After(p);
+        return FromAll.Start;
+    }
+}

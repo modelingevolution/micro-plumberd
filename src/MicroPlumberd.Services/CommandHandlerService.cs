@@ -78,9 +78,15 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                 plumber.LogProjectionEnsured(outputStream, await KurrentDBProjectionManagementClientExtensions.TryCreateJoinProjectionBy(
                     plumber.ProjectionManagementClient, plumber.Client, outputStream, plumber.ProjectionRegister, events,
                     typeof(CommandHandlerService), stoppingToken));
-                var start = await plumber.Client.TailAsync(outputStream, stoppingToken);
-                this._subscription = await plumber.SubscribeEventHandler(MapCommandType, events, this, outputStream,
-                    start, ensureOutputStreamProjection: false, stoppingToken);
+                // A named queue keeps the order of its commands ACROSS command types: the commands are read from $all, filtered by
+                // their type names, in commit order, from the $all tail read now (the join projection above still fills the app
+                // command stream for its readers; it is no longer the source: its fromStreams over one stream per type does not
+                // keep the append order across types on catch-up).
+                var start = await EventTypeSubscriptionState.TailAsync(plumber.Client, stoppingToken);
+                var runner = new SubscriptionRunner(plumber,
+                    new EventTypeSubscriptionState(plumber.Client, outputStream, events, start, null, stoppingToken));
+                await runner.WithHandler(this, MapCommandType);
+                this._subscription = runner;
             }
             _ready.TrySetResult();
         }

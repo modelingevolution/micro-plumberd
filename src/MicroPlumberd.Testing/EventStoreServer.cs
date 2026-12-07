@@ -66,6 +66,8 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
         (httpPort, _portLock) = PortLock.Acquire(_searcher);
         const string eventStoreHostName = "127.0.0.1";
         HttpUrl = new Uri($"esdb://admin:changeit@{eventStoreHostName}:{httpPort}?tls=false&tlsVerifyCert=false");
+        // LOCAL HARNESS ONLY (never pushed): run against an existing store named by MP_TEST_STORE instead of a Docker container.
+        if (Environment.GetEnvironmentVariable("MP_TEST_STORE") is { Length: > 0 } external) HttpUrl = new Uri(external);
         client = new DockerClientConfiguration()
             .CreateClient();
     }
@@ -141,6 +143,7 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
     /// </param>
     public async Task<EventStoreServer> StartInDocker(bool wait, bool inMemory, TimeSpan readyTimeout)
     {
+        if (Environment.GetEnvironmentVariable("MP_TEST_STORE") is { Length: > 0 }) return this;   // LOCAL HARNESS ONLY
         Interlocked.Increment(ref _starting);
         try { return await StartAndWait(wait, inMemory, readyTimeout); }
         finally { Interlocked.Decrement(ref _starting); }
@@ -341,6 +344,7 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
+        if (Environment.GetEnvironmentVariable("MP_TEST_STORE") is { Length: > 0 }) return ValueTask.CompletedTask;   // LOCAL HARNESS ONLY
         return Cleanup();
     }
 }
