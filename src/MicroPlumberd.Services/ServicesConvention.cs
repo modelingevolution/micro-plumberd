@@ -104,15 +104,16 @@ public interface IServicesConfig
     TimeSpan DefaultTimeout { get; set; }
 
     /// <summary>
-    /// How far back the command handler looks at start (default 30 seconds): a command older than this when its handler
-    /// starts is skipped, a younger one is handled. It applies to SendAsync and QueueAsync alike.
+    /// How far back the command handler looks when the application starts (default 30 seconds): commands written that long before
+    /// it subscribed are handled. Zero starts at the end, as 1.4.0 did. A restart therefore runs again the commands of its last
+    /// look-back; a handler must give the same result for a command id it sees twice, or set zero.
     /// </summary>
-    TimeSpan CommandTimeToLive { get; set; }
+    TimeSpan CommandLookBack { get; set; }
 }
 class ServicesConfig : IServicesConfig
 {
     public TimeSpan DefaultTimeout { get; set; } = TimeSpan.FromMinutes(2);
-    public TimeSpan CommandTimeToLive { get; set; } = TimeSpan.FromSeconds(30);
+    public TimeSpan CommandLookBack { get; set; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>

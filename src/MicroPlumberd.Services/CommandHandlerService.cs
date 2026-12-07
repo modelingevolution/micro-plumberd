@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using Grpc.Core;
 using KurrentDB.Client;
 using MicroPlumberd.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -80,53 +79,38 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     }
 
     /// <summary>
-    /// feature-003 design.md I1-I3, L1-L2: commands come from the category index of the session-in streams, in commit order,
-    /// from the start-up window of <see cref="IServicesConfig.CommandTimeToLive"/>; each is admitted (<see cref="CommandAdmission"/>)
-    /// before its handler is called. No position is stored.
+    /// feature-003 requirements 5l: commands come from the category index of the session-in streams (every sender, commit order across
+    /// command types), starting at "now minus <see cref="IServicesConfig.CommandLookBack"/>". A dropped subscription resumes after the
+    /// last command it delivered (<see cref="IndexSubscriptionState"/>, in memory); nothing is stored.
     /// </summary>
     private async Task<IAsyncDisposable> SubscribeToCommandIndexAsync(CancellationToken token)
     {
-        await KurrentDbIndexRequirement.EnsureAsync(plumber.HttpBaseUri, token);
-        var index = CommandIndexSubscription.IndexOf(_serviceConventions);
-        var window = await SeekAsync(index, token);
-        _admission = new CommandAdmission(plumber.Client, _serviceConventions, log);
-        var expiry = new StartupExpiry(log, _serviceConventions.AppCommandStreamConvention(), window.TimeToLive);
-        log.LogInformation("Command handler {Destination} reads {Index} from {Start}, time to live {TimeToLive}.",
-            _serviceConventions.AppCommandStreamConvention(), index, window.Start, window.TimeToLive);
+        var sessionIn = _serviceConventions.SessionInStreamFromSessionIdConvention(Guid.Empty);
+        var index = $"$idx-ce-{sessionIn[..sessionIn.IndexOf('-')]}";
+        var start = await StartOfLookBackAsync(index, plumber.Config.ServicesConfig().CommandLookBack, token);
+        log.LogInformation("Command handler {Destination} subscribes to {Index} from {Start}.",
+            _serviceConventions.AppCommandStreamConvention(), index, start);
 
-        var subscription = new CommandIndexSubscription(plumber.Client, index, log);
-        subscription.Start(window.Start, e => OnIndexedCommand(e, window, expiry), expiry.Report, token);
-        return subscription;
+        var runner = new SubscriptionRunner(plumber, new IndexSubscriptionState(plumber.Client, index, start, null, token));
+        await runner.WithHandler(this, IsHandledCommand);
+        return runner;
     }
 
-    private async Task<CommandStartWindow> SeekAsync(string index, CancellationToken token)
+    /// <summary>The ONE backwards read, at application start only (5l): after the newest indexed command older than
+    /// <paramref name="lookBack"/>; the end when it is zero.</summary>
+    private async Task<FromAll> StartOfLookBackAsync(string index, TimeSpan lookBack, CancellationToken token)
     {
-        try
-        {
-            return await CommandStartWindow.SeekAsync(plumber.Client, index, plumber.Config.ServicesConfig().CommandTimeToLive, token);
-        }
-        catch (Exception ex) when (ex is StreamNotFoundException or RpcException { StatusCode: StatusCode.NotFound })
-        {
-            throw KurrentDbIndexRequirement.IndexingDisabled(ex);
-        }
+        if (lookBack <= TimeSpan.Zero) return FromAll.End;
+        var since = DateTime.UtcNow - lookBack;
+        await foreach (var indexed in plumber.Client.ReadAllAsync(Direction.Backwards, Position.End, StreamFilter.Prefix(index),
+                           maxCount: long.MaxValue, resolveLinkTos: false, cancellationToken: token))
+            if (indexed.Event.Created < since)
+                return FromAll.After(indexed.Event.Position);
+        return FromAll.Start;
     }
 
-    private Task OnIndexedCommand(ResolvedEvent e, CommandStartWindow window, StartupExpiry expiry)
-    {
-        if (!_eventMapper.TryGetValue(e.Event.EventType, out var type))
-            return Task.CompletedTask;   // a command of another destination
-        if (window.IsExpired(e.Event))
-        {
-            expiry.Skipped(window.BacklogAge(e.Event)!.Value);
-            return Task.CompletedTask;
-        }
-
-        OperationContext.ClearContext();
-        var context = OperationContext.Create(Flow.EventHandler);
-        using var scope = context.CreateScope();
-        var (command, metadata) = plumber.ReadEventData(context, e.Event, null, type);
-        return Dispatch(metadata, command, new CommandDelivery(metadata, command, e.Event.Position));
-    }
+    /// <summary>The index holds every destination's commands: one of another type is not this handler's, and not an error.</summary>
+    private bool IsHandledCommand(string evtType, out Type t) => _eventMapper.TryGetValue(evtType, out t);
 
     /// <summary>
     /// Disposes the service; a readiness not yet completed is canceled.
@@ -155,10 +139,7 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     /// <param name="m">The metadata associated with the event.</param>
     /// <param name="ev">The command event to handle.</param>
     /// <returns>A task representing the asynchronous handle operation.</returns>
-    public Task Handle(Metadata m, object ev) => Dispatch(m, ev, null);
-
-    /// <param name="delivery">An indexed delivery, admitted before the call; null on the persistent path (unchanged).</param>
-    private async Task Dispatch(Metadata m, object ev, CommandDelivery? delivery)
+    public async Task Handle(Metadata m, object ev)
     {
         if (_serviceConventions.CommandHandlerSkipFilter(m, ev))
             return;
@@ -170,19 +151,18 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
             // queue's order is the store's order; it runs when the queue's previous command has ended. A command without
             // a queue is started at once and runs beside everything else, as it always has.
             if (m.QueueName() is { } queue)
-                _ = _queues.Enqueue(queue, () => Execute(executor, m, ev, queue, delivery));
+                _ = _queues.Enqueue(queue, () => Execute(executor, m, ev, queue));
             else
-                _ = Task.Factory.StartNew(() => Execute(executor, m, ev, null, delivery));
+                _ = Task.Factory.StartNew(() => Execute(executor, m, ev, null));
             Debug.Assert(OperationContext.Current != null);
             Debug.Assert(OperationContext.Current == tmp);
         }
     }
 
     private readonly NamedCommandQueues _queues = new();
-    private CommandAdmission? _admission;
 
     /// <summary>Runs one command in its own operation context, under the error policy.</summary>
-    private async Task Execute(IEventHandler executor, Metadata m, object ev, string? queue, CommandDelivery? delivery)
+    private async Task Execute(IEventHandler executor, Metadata m, object ev, string? queue)
     {
         OperationContext.ClearContext();
         Debug.Assert(OperationContext.Current == null);
@@ -199,8 +179,6 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
         while (true)
             try
             {
-                if (delivery is not null && !await _admission!.AdmitAsync(delivery, CancellationToken.None))
-                    return;
                 await executor.Handle(m, ev);
                 break;
             }

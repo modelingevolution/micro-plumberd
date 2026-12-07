@@ -27,7 +27,6 @@ namespace MicroPlumberd.Services;
 internal class CommandBus : ICommandBus, IEventHandler
 {
     private readonly IPlumberApi _plumber;
-    private readonly PlumberEngine _engine;
     private readonly ICommandBusPool _pool;
     private readonly ILogger<CommandBus> _log;
     private readonly string _streamIn;
@@ -48,11 +47,9 @@ internal class CommandBus : ICommandBus, IEventHandler
     /// <param name="plumber">The plumber API instance.</param>
     /// <param name="pool">The command bus pool that owns this instance.</param>
     /// <param name="log">The logger instance.</param>
-    /// <param name="engine">The engine the plumber runs on; appends each send under a fresh event id.</param>
-    public CommandBus(IPlumberApi plumber, PlumberEngine engine, ICommandBusPool pool, ILogger<CommandBus> log)
+    public CommandBus(IPlumberApi plumber, ICommandBusPool pool, ILogger<CommandBus> log)
     {
         _plumber = plumber;
-        _engine = engine;
         _pool = pool;
         _log = log;
         var servicesConventions = plumber.Config.Conventions.ServicesConventions();
@@ -89,7 +86,6 @@ internal class CommandBus : ICommandBus, IEventHandler
     private bool TryMapEventResponse(string type, out Type t)
     {
         if (_commandMapping.TryGetValue(type, out t)) return true;
-        if (CommandAdmission.IsStarted(type)) return false;   // a handler's claim, not a reply
 
         string supportedMessages = string.Join("\r\n-> ", _commandMapping.Keys);
         string helpMsg;
@@ -178,26 +174,19 @@ internal class CommandBus : ICommandBus, IEventHandler
         CheckMapping(command);
         await _initialized.Value;
 
-        // Every send is a new stored event, also when the payload repeats a command id (design.md G2).
-        await _engine.AppendEvent(context.Context, _streamIn, StreamState.Any, Uuid.NewUuid(), command, metadata, token);
+        await _plumber.AppendEvents(_streamIn, StreamState.Any, [command], metadata, token);
 
         if (fireAndForget)
             return;
         
-        bool receivedReturn;
-        try
-        {
-            receivedReturn = await executionResults.IsReady.Task.WaitAsync(timeout ?? _plumber.Config.ServicesConfig().DefaultTimeout, token);
-        }
-        finally
-        {
-            // The wait is over: the same command id may be sent again at once (each send is a new command, design.md G2).
-            _handlers.TryRemove(KeyValuePair.Create(retById, executionResults));
-        }
+        bool receivedReturn = await executionResults.IsReady.Task.WaitAsync(timeout ?? _plumber.Config.ServicesConfig().DefaultTimeout, token);
         if (!executionResults.IsSuccess)
         {
             if (!receivedReturn)
+            {
+                _handlers.TryRemove((Guid)causationId!, out var v);
                 throw new TimeoutException("Command execution timeout.");
+            }
             else if (executionResults.ErrorData != null)
                 throw FaultException.Create(executionResults.ErrorMessage, executionResults.ErrorData, (int)executionResults.ErrorCode);
             throw new FaultException(executionResults.ErrorMessage);
@@ -251,7 +240,7 @@ internal class CommandBus : ICommandBus, IEventHandler
         {
             if (await results.Handle(m, ev))
             {
-                _handlers.TryRemove(KeyValuePair.Create(causationId, results));   // only this send's waiter, not a later resend's
+                _handlers.TryRemove(causationId, out var x);
                 _log.LogDebug("Command execution confirmed: {CommandType}", ev.GetType().GetFriendlyName());
             }
         } 
