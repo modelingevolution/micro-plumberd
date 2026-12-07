@@ -23,7 +23,7 @@ interface ISubscriptionState : IDisposable
     KurrentDBClient.StreamSubscriptionResult Subscribe();
 
     /// <summary>Advances the in-memory resume position after an event was successfully dispatched.</summary>
-    void Advance(ResolvedEvent e);
+    Task AdvanceAsync(ResolvedEvent e);
 }
 
 /// <summary>
@@ -39,6 +39,7 @@ sealed class IndexSubscriptionState : ISubscriptionState
     private readonly UserCredentials? _userCredentials;
     private IDisposable? _subscription;
     private FromAll _position;
+    private readonly Func<Position, Task>? _savePosition;
 
     /// <param name="client">The gRPC client used for the filtered <c>$all</c> subscription.</param>
     /// <param name="indexStream">The index read stream — <c>$idx-user-&lt;name&gt;</c> — used as the prefix filter.</param>
@@ -46,12 +47,13 @@ sealed class IndexSubscriptionState : ISubscriptionState
     /// <param name="userCredentials">Optional per-subscription credentials.</param>
     /// <param name="cancellationToken">Stops the subscription loop.</param>
     public IndexSubscriptionState(KurrentDBClient client, string indexStream, FromAll start,
-        UserCredentials? userCredentials, CancellationToken cancellationToken)
+        UserCredentials? userCredentials, CancellationToken cancellationToken, Func<Position, Task>? savePosition = null)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
         StreamName = indexStream ?? throw new ArgumentNullException(nameof(indexStream));
         _filter = new SubscriptionFilterOptions(StreamFilter.Prefix(indexStream));
         _position = start;
+        _savePosition = savePosition;
         _userCredentials = userCredentials;
         CancellationToken = cancellationToken;
     }
@@ -68,11 +70,16 @@ sealed class IndexSubscriptionState : ISubscriptionState
         return result;
     }
 
-    public void Advance(ResolvedEvent e)
+    public async Task AdvanceAsync(ResolvedEvent e)
     {
         // The resume key is the link's $all Position — NOT an index-stream revision (SPIKE-3). Resolved reads may
         // carry a null OriginalPosition for some system frames; keep the last known position in that case.
-        if (e.OriginalPosition is { } p) _position = FromAll.After(p);
+        if (e.OriginalPosition is not { } position)
+            return;
+
+        if (_savePosition is not null)
+            await _savePosition(position);
+        _position = FromAll.After(position);
     }
 
     public void Dispose() => _subscription?.Dispose();
