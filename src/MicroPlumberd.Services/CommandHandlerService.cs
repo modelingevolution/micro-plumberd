@@ -97,26 +97,33 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
         return runner;
     }
 
-    /// <summary>Stops the 1.4.0 command join, whose projection name was its output stream.</summary>
+    /// <summary>Attempts to stop the 1.4.0 command join, whose projection name was its output stream.</summary>
     private async Task DisableLegacyJoinAsync(CancellationToken token)
     {
         var name = _serviceConventions.AppCommandStreamConvention();
         var client = plumber.ProjectionManagementClient;
-        await foreach (var projection in client.ListContinuousAsync(cancellationToken: token))
+        try
         {
-            if (projection.Name != name) continue;
-
-            // Projection statistics append "(Enabled)" to a stopped or faulted projection that is still enabled.
-            var status = projection.Status;
-            if (status == "Running" || status.StartsWith("Running/", StringComparison.Ordinal)
-                || status == "Starting" || status.StartsWith("Starting/", StringComparison.Ordinal)
-                || status.EndsWith(" (Enabled)", StringComparison.Ordinal))
+            await foreach (var projection in client.ListContinuousAsync(cancellationToken: token))
             {
-                await client.DisableAsync(name, cancellationToken: token);
-                log.LogInformation("Disabled legacy command join projection {Projection}.", name);
-            }
+                if (projection.Name != name) continue;
 
-            return;
+                // Projection statistics append "(Enabled)" to a stopped or faulted projection that is still enabled.
+                var status = projection.Status;
+                if (status == "Running" || status.StartsWith("Running/", StringComparison.Ordinal)
+                    || status == "Starting" || status.StartsWith("Starting/", StringComparison.Ordinal)
+                    || status.EndsWith(" (Enabled)", StringComparison.Ordinal))
+                {
+                    await client.DisableAsync(name, cancellationToken: token);
+                    log.LogInformation("Disabled legacy command join projection {Projection}.", name);
+                }
+
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+        {
+            log.LogWarning(ex, "Could not disable legacy command join projection {Projection}. Command index startup will continue.", name);
         }
     }
 
