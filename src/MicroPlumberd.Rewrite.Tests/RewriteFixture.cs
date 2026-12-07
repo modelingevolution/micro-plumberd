@@ -89,7 +89,7 @@ public sealed class RewriteFixture : IAsyncDisposable
     /// <summary>The image under test — override with <c>MP_REWRITE_TEST_IMAGE</c>.</summary>
     public static string Image =>
         Environment.GetEnvironmentVariable("MP_REWRITE_TEST_IMAGE")
-        ?? "docker.kurrent.io/kurrent-latest/kurrentdb:latest";
+        ?? "kurrentplatform/kurrentdb:26.2.3-x64-10.0-noble";
 
     /// <summary>Starts a container, seeds it, and proves the dangling-link precondition holds.</summary>
     public static async Task<RewriteFixture> StartAsync(ITestOutputHelper? output = null)

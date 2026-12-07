@@ -25,7 +25,7 @@ public class EventStoreServerForeignContainerTests : IAsyncLifetime
         var liveForeignOwner = EventStoreServer.OwnerOf(1, Process.GetProcessById(1).StartTime);
         _planted = (await _docker.Containers.CreateContainerAsync(new CreateContainerParameters
         {
-            Image = "docker.kurrent.io/kurrent-latest/kurrentdb:latest",
+            Image = "kurrentplatform/kurrentdb:26.2.3-x64-10.0-noble",
             Name = _name,
             Labels = new Dictionary<string, string> { [EventStoreServer.Label] = "eventstore", [EventStoreServer.OwnerLabel] = liveForeignOwner },
         })).ID;

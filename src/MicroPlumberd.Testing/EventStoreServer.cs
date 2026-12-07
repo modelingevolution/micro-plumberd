@@ -175,7 +175,7 @@ public class EventStoreServer :  IDisposable, IAsyncDisposable
             {
                 var response = await client.Containers.CreateContainerAsync(new CreateContainerParameters()
                 {
-                    Image = "docker.kurrent.io/kurrent-latest/kurrentdb:latest",
+                    Image = "kurrentplatform/kurrentdb:26.2.3-x64-10.0-noble",
                     Env = new List<string>()
                     {
                         "KURRENTDB_RUN_PROJECTIONS=All",
