@@ -125,6 +125,44 @@ public class NamedQueueOrderAcrossTypesIntegrationTests(EventStoreServer eventSt
         handled.Should().OnlyHaveUniqueItems("each command is handled once: no second delivery, also not by the service that was stopped");
     }
 
+    [Fact]
+    public async Task Index_start_disables_the_legacy_command_join_and_preserves_queue_order()
+    {
+        await using var store = new KurrentDBClient(Settings);
+        await using var projections = new KurrentDBProjectionManagementClient(Settings);
+        var commandTypes = new[] { nameof(OrderedKindA), nameof(OrderedKindB), nameof(OrderedKindC), nameof(OrderedKindD) };
+        (await projections.TryCreateJoinProjection(store, _appStream, commandTypes)).Should().BeTrue();
+        await WaitForProjectionStatusAsync(projections, "Running");
+
+        using var server = await StartServerAsync();
+        await WaitForProjectionStatusAsync(projections, "Stopped");
+
+        using var sender = new TestAppHost(output);
+        var bus = (await sender.Configure(x => x.AddPlumberd(Settings)).StartAsync()).GetRequiredService<ICommandBus>();
+        var key = Guid.NewGuid().ToString("N");
+        CommandQueue queue = $"test/{key}";
+        await SendAsync(bus, key, queue, 0, 40);
+        var expected = Enumerable.Range(0, 40);
+        await WaitForAsync(key, expected, TimeSpan.FromSeconds(30));
+
+        OrderedKindsLog.Read(key).Should().Equal(expected);
+        await server.Host.StopAsync();
+    }
+
+    private async Task WaitForProjectionStatusAsync(KurrentDBProjectionManagementClient projections, string expected)
+    {
+        var until = DateTime.UtcNow.AddSeconds(30);
+        string? status;
+        do
+        {
+            status = (await projections.GetStatusAsync(_appStream))?.Status;
+            if (status == expected) return;
+            await Task.Delay(100);
+        } while (DateTime.UtcNow < until);
+
+        status.Should().Be(expected, "the store reports the command join's status");
+    }
+
     public async Task InitializeAsync() { if (External is null) await eventStore.StartInDocker(); }
 
     public async Task DisposeAsync() => await eventStore.DisposeAsync();

@@ -88,12 +88,36 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
         var sessionIn = _serviceConventions.SessionInStreamFromSessionIdConvention(Guid.Empty);
         var index = $"$idx-ce-{sessionIn[..sessionIn.IndexOf('-')]}";
         var start = await StartOfLookBackAsync(index, plumber.Config.ServicesConfig().CommandLookBack, token);
+        await DisableLegacyJoinAsync(token);
         log.LogInformation("Command handler {Destination} subscribes to {Index} from {Start}.",
             _serviceConventions.AppCommandStreamConvention(), index, start);
 
         var runner = new SubscriptionRunner(plumber, new IndexSubscriptionState(plumber.Client, index, start, null, token));
         await runner.WithHandler(this, IsHandledCommand);
         return runner;
+    }
+
+    /// <summary>Stops the 1.4.0 command join, whose projection name was its output stream.</summary>
+    private async Task DisableLegacyJoinAsync(CancellationToken token)
+    {
+        var name = _serviceConventions.AppCommandStreamConvention();
+        var client = plumber.ProjectionManagementClient;
+        await foreach (var projection in client.ListContinuousAsync(cancellationToken: token))
+        {
+            if (projection.Name != name) continue;
+
+            // Projection statistics append "(Enabled)" to a stopped or faulted projection that is still enabled.
+            var status = projection.Status;
+            if (status == "Running" || status.StartsWith("Running/", StringComparison.Ordinal)
+                || status == "Starting" || status.StartsWith("Starting/", StringComparison.Ordinal)
+                || status.EndsWith(" (Enabled)", StringComparison.Ordinal))
+            {
+                await client.DisableAsync(name, cancellationToken: token);
+                log.LogInformation("Disabled legacy command join projection {Projection}.", name);
+            }
+
+            return;
+        }
     }
 
     /// <summary>The ONE backwards read, at application start only (5l): after the newest indexed command older than
