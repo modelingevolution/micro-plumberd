@@ -41,7 +41,11 @@ record SubscriptionRunnerState : ISubscriptionState
         return result;
     }
 
-    public void Advance(ResolvedEvent e) => Position = FromStream.After(e.OriginalEventNumber);
+    public Task AdvanceAsync(ResolvedEvent e)
+    {
+        Position = FromStream.After(e.OriginalEventNumber);
+        return Task.CompletedTask;
+    }
 
     public FromStream Position { get; set; }
     private readonly FromStream _initialPosition;
@@ -213,7 +217,7 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                         {
                             case StreamMessage.Event(var e):
                                 await OnEvent(func, e, model);
-                                subscription.Advance(e);
+                                await subscription.AdvanceAsync(e);
                                 break;
                             case StreamMessage.CaughtUp:
                                 l?.LogDebug($"Subscription '{subscription.StreamName}' caught up.");

@@ -1,5 +1,5 @@
 ﻿using System.Diagnostics;
-using System.Text;
+using System.Text.Json;
 using KurrentDB.Client;
 using MicroPlumberd.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +18,7 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     private readonly Dictionary<Type, IEventHandler> _handlersByCommand = new();
     private readonly IServicesConvention _serviceConventions = plumber.Config.Conventions.ServicesConventions();
     private IAsyncDisposable? _subscription;
-    private Dictionary<string, Type> _eventMapper;
+    private Dictionary<string, Type> _eventMapper = new();
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>
     /// Gets a value indicating whether the command handler service is ready to process commands.
@@ -34,6 +34,7 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         _ready.TrySetCanceled();
+        await base.StopAsync(cancellationToken);
         if (_subscription != null)
             await _subscription.DisposeAsync();
         _subscription = null;
@@ -60,31 +61,17 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                 _ready.TrySetResult();
                 return;
             }
-            this._eventMapper = _handlersByCommand.Keys.ToDictionary(x => x.Name);
-            var events = _handlersByCommand.Keys.Select(x => x.Name).ToArray();
-
-            var settings = plumber.Config.Conventions.ServicesConventions();
-            var outputStream = settings.AppCommandStreamConvention();
-
-            if (settings.AreCommandHandlersExecutedPersistently())
-                this._subscription = await plumber.SubscribeEventHandlerPersistently(MapCommandType, events, this,
-                    outputStream, AppDomain.CurrentDomain.FriendlyName, StreamPosition.End, true, token: stoppingToken);
-            else
-            {
-                // feature-017 design.md § slice B1: ensure the join projection, THEN read the tail (commands already
-                // linked when the tail is read are not re-handled; links the projection writes later for older commands
-                // are handled, as in 1.3.9), THEN subscribe from that number. The background subscribe, its confirmation
-                // and any re-subscribe after a drop start there, so a command appended after this point is handled.
-                plumber.LogProjectionEnsured(outputStream, await KurrentDBProjectionManagementClientExtensions.TryCreateJoinProjectionBy(
-                    plumber.ProjectionManagementClient, plumber.Client, outputStream, plumber.ProjectionRegister, events,
-                    typeof(CommandHandlerService), stoppingToken));
-                var start = await plumber.Client.TailAsync(outputStream, stoppingToken);
-                this._subscription = await plumber.SubscribeEventHandler(MapCommandType, events, this, outputStream,
-                    start, ensureOutputStreamProjection: false, stoppingToken);
-            }
+            _eventMapper = _handlersByCommand.Keys.ToDictionary(x => x.Name);
+            var checkpointStream = $"command-index-checkpoint-{_serviceConventions.AppCommandStreamConvention()}";
+            var start = await ReadIndexStartAsync(checkpointStream, stoppingToken);
+            var state = new IndexSubscriptionState(plumber.Client, "$idx-ce->SessionIn", start, null, stoppingToken,
+                position => SaveIndexPositionAsync(checkpointStream, position, StreamState.Any, stoppingToken));
+            var runner = new SubscriptionRunner(plumber, state);
+            _subscription = runner;
+            await runner.WithHandler(this, MapCommandType);
             _ready.TrySetResult();
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException)
         {
             _ready.TrySetCanceled();
         }
@@ -94,6 +81,34 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
             throw;
         }
     }
+
+    private async Task<FromAll> ReadIndexStartAsync(string checkpointStream, CancellationToken token)
+    {
+        var checkpoint = await plumber.Client.ReadOneAsync(Direction.Backwards, checkpointStream, StreamPosition.End, token);
+        if (checkpoint is { } saved)
+        {
+            var position = JsonSerializer.Deserialize<IndexPosition?>(saved.Event.Data.Span);
+            return position is null ? FromAll.Start : FromAll.After(new Position(position.Commit, position.Prepare));
+        }
+
+        Position? head = null;
+        await foreach (var record in plumber.Client.ReadAllAsync(Direction.Backwards, Position.End, maxCount: 1,
+                           resolveLinkTos: false, cancellationToken: token))
+            head = record.Event.Position;
+
+        await SaveIndexPositionAsync(checkpointStream, head, StreamState.NoStream, token);
+        return head is { } last ? FromAll.After(last) : FromAll.Start;
+    }
+
+    private Task SaveIndexPositionAsync(string checkpointStream, Position? position, StreamState expected,
+        CancellationToken token)
+    {
+        var checkpoint = position is { } saved ? new IndexPosition(saved.CommitPosition, saved.PreparePosition) : null;
+        var data = new EventData(Uuid.NewUuid(), "CommandIndexCheckpoint", JsonSerializer.SerializeToUtf8Bytes(checkpoint));
+        return plumber.Client.AppendToStreamAsync(checkpointStream, expected, [data], cancellationToken: token);
+    }
+
+    private sealed record IndexPosition(ulong Commit, ulong Prepare);
 
     /// <summary>
     /// Disposes the service; a readiness not yet completed is canceled.
@@ -110,21 +125,8 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     /// <param name="evtType">The event type name.</param>
     /// <param name="t">When this method returns, contains the CLR type if mapping succeeded; otherwise, null.</param>
     /// <returns>True if the mapping succeeded; otherwise, false.</returns>
-    private bool MapCommandType(string evtType, out Type t)
-    {
-        Debug.WriteLine($"Handling {evtType} command.");
-        if (_eventMapper.TryGetValue(evtType, out t))
-        {
-            Debug.WriteLine($"Handling command: {evtType}");
-            return true;
-        }
+    private bool MapCommandType(string evtType, out Type t) => _eventMapper.TryGetValue(evtType, out t);
 
-        log.LogError(new StringBuilder().Append("Found unrecognized command type in app command stream. ")
-            .Append(evtType)
-            .ToString());
-
-        return false;
-    }
     /// <summary>
     /// Handles incoming command events by dispatching them to registered command handlers.
     /// </summary>
