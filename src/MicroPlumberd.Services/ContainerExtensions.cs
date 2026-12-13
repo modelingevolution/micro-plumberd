@@ -127,6 +127,8 @@ public static class ContainerExtensions
 
         // Decorators, outermost first: CommandBusAttributeValidator → DirectHandlerInvocationCommandBus → CommandBus.
         // Each wraps what was registered before it, so validation runs on the direct path and on the store path alike.
+        // The direct path's named queues are a singleton: one set per container, also when the bus is scoped.
+        collection.TryAddSingleton<NamedCommandQueues>();
         collection.TryDecorate<ICommandBus, DirectHandlerInvocationCommandBus>();
         collection.TryDecorate<ICommandBus, CommandBusAttributeValidator>();
 

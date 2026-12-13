@@ -46,7 +46,7 @@ public class DirectHandlerInvocationIntegrationTests(EventStoreServer eventStore
         await bus.SendAsync(key, stop).WaitAsync(Limit);
 
         work.IsCompleted.Should().BeFalse();
-        HandlerStepLog.ReadWhat(key).Should().Equal("long", "stop", "disposed");
+        HandlerStepLog.ReadWhat(key).Should().Equal("long start", "stop", "disposed");
         gate.Open();
         await work.WaitAsync(Limit);
 

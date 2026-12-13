@@ -312,13 +312,15 @@ await bus.SendAsync(robotId, new StopRobot());   // the sender's code is the sam
 
 `ICommandBus` resolves `ICommandHandler<StopRobot>` in the sender's process and executes it inside the call:
 
-- nothing is appended to the event store, only the events the handler itself appends; the command waits behind no
-  other command;
+- nothing is appended to the event store, only the events the handler itself appends;
 - the handler runs in a new DI scope, disposed when it returns (a singleton handler is its one instance, a scoped
   handler a new one), under the sender's operation context;
 - the handler's exception reaches the sender as thrown;
 - the call returns when the handler has returned: `timeout`, `fireAndForget` and `token` do not apply;
-- a send that names a queue goes through the event store to that queue, attribute or not.
+- sent without a queue, the command starts at once and waits behind no other command; sent to a named queue, it stays
+  direct and waits in an in-memory queue of that name in the sender's process: one at a time per queue name, in the
+  order sent. The in-memory queue does not
+  order direct commands against commands sent through the event store to a queue of the same name.
 
 The sender's process needs the handler in DI: `AddCommandHandler<THandler>()` puts it there.
 Every command without the attribute goes through the event store.

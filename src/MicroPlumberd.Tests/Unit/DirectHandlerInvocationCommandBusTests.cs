@@ -40,7 +40,7 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
 
         await bus.SendAsync(_key, new DirectWork { Label = "a" });
 
-        HandlerStepLog.ReadWhat(_key).Should().Contain("a");
+        HandlerStepLog.ReadWhat(_key).Should().Contain("a end");
         _storeBus.Received.Should().BeEmpty();
     }
 
@@ -51,7 +51,7 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
 
         await bus.QueueAsync(_key, new DirectWork { Label = "a" });
 
-        HandlerStepLog.ReadWhat(_key).Should().Contain("a");
+        HandlerStepLog.ReadWhat(_key).Should().Contain("a end");
         _storeBus.Received.Should().BeEmpty();
     }
 
@@ -75,7 +75,7 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
         foreach (var label in new[] { "a", "b", "c", "d" })
             await bus.SendAsync(_key, new DirectWork { Label = label });
 
-        HandlerStepLog.ReadWhat(_key).Where(x => x != "disposed").Should().Equal("a", "b", "c", "d");
+        HandlerStepLog.ReadWhat(_key).Where(x => x != "disposed").Should().Equal("a start", "a end", "b start", "b end", "c start", "c end", "d start", "d end");
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
         await bus.SendAsync(_key, new DirectStop()).WaitAsync(Limit);
 
         work.IsCompleted.Should().BeFalse();
-        HandlerStepLog.ReadWhat(_key).Should().Equal("long", "stop", "disposed");
+        HandlerStepLog.ReadWhat(_key).Should().Equal("long start", "stop", "disposed");
         gate.Open();
         await work.WaitAsync(Limit);
     }
@@ -103,12 +103,12 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
         var afterFirst = HandlerStepLog.Read(_key);
         await bus.SendAsync(_key, new DirectWork { Label = "b" });
 
-        afterFirst.Select(x => x.What).Should().Equal("a", "disposed");
-        afterFirst[1].Handler.Should().Be(afterFirst[0].Handler);
+        afterFirst.Select(x => x.What).Should().Equal("a start", "a end", "disposed");
+        afterFirst[2].Handler.Should().Be(afterFirst[0].Handler);
         var steps = HandlerStepLog.Read(_key);
-        steps.Select(x => x.What).Should().Equal("a", "disposed", "b", "disposed");
-        steps[2].Handler.Should().NotBe(steps[0].Handler);
-        steps[3].Handler.Should().Be(steps[2].Handler);
+        steps.Select(x => x.What).Should().Equal("a start", "a end", "disposed", "b start", "b end", "disposed");
+        steps[3].Handler.Should().NotBe(steps[0].Handler);
+        steps[5].Handler.Should().Be(steps[3].Handler);
     }
 
     [Fact]
@@ -120,8 +120,8 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
         await bus.SendAsync(_key, new DirectWork { Label = "b" });
 
         var steps = HandlerStepLog.Read(_key);
-        steps.Select(x => x.What).Should().Equal("a", "b");
-        steps[1].Handler.Should().Be(steps[0].Handler);
+        steps.Select(x => x.What).Should().Equal("a start", "a end", "b start", "b end");
+        steps[2].Handler.Should().Be(steps[0].Handler);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
     {
         var services = new ServiceCollection().AddScopedCommandHandler<DirectHandlerInvocationCommandHandler>();
         _services = services.BuildServiceProvider();
-        var bus = new DirectHandlerInvocationCommandBus(_storeBus, _services);   // no bus validator above it
+        var bus = new DirectHandlerInvocationCommandBus(_storeBus, _services, new NamedCommandQueues());   // no bus validator above it
 
         var send = () => bus.SendAsync(_key, new ValidatedDirectWork { Label = null });
 
@@ -171,18 +171,82 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_direct_command_sent_to_a_named_queue_goes_to_the_store_bus()
+    public async Task Direct_commands_sent_to_one_queue_without_awaiting_run_one_after_another_in_the_order_sent()
     {
         var bus = ScopedHandlerBus();
-        var sent = new DirectWork { Label = "a" };
-        var queued = new DirectWork { Label = "b" };
+        var first = HandlerGate.Arm(_key, "a");
 
-        await bus.SendAsync(_key, sent, "program-edit/7");
-        await bus.QueueAsync(_key, queued, "program-edit/7");
+        var a = bus.SendAsync(_key, new DirectWork { Label = "a" }, Queue("q"));
+        var b = bus.QueueAsync(_key, new DirectWork { Label = "b" }, Queue("q"));
+        await first.Entered.WaitAsync(Limit);
+        HandlerStepLog.ReadWhat(_key).Should().Equal("a start");   // b waits while a runs
+        first.Open();
+        await Task.WhenAll(a, b).WaitAsync(Limit);
 
-        _storeBus.Received.Should().Equal(new Received(_key, sent, "program-edit/7"), new Received(_key, queued, "program-edit/7"));
+        HandlerStepLog.ReadWhat(_key).Where(x => x != "disposed").Should().Equal("a start", "a end", "b start", "b end");
+        _storeBus.Received.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Direct_commands_in_two_different_queues_do_not_wait_for_each_other()
+    {
+        var bus = ScopedHandlerBus();
+        var gate = HandlerGate.Arm(_key, "long");
+
+        var work = bus.SendAsync(_key, new DirectWork { Label = "long" }, Queue("1"));
+        await gate.Entered.WaitAsync(Limit);
+        await bus.SendAsync(_key, new DirectWork { Label = "short" }, Queue("2")).WaitAsync(Limit);
+
+        work.IsCompleted.Should().BeFalse();
+        gate.Open();
+        await work.WaitAsync(Limit);
+    }
+
+    [Fact]
+    public async Task A_direct_stop_sent_without_a_queue_completes_while_a_queued_direct_command_is_still_running()
+    {
+        var bus = ScopedHandlerBus();
+        var gate = HandlerGate.Arm(_key, "long");
+
+        var work = bus.SendAsync(_key, new DirectWork { Label = "long" }, Queue("q"));
+        await gate.Entered.WaitAsync(Limit);
+        await bus.SendAsync(_key, new DirectStop()).WaitAsync(Limit);
+
+        work.IsCompleted.Should().BeFalse();
+        gate.Open();
+        await work.WaitAsync(Limit);
+    }
+
+    [Fact]
+    public async Task A_queued_handler_that_throws_releases_the_queue_and_its_sender_gets_the_exception()
+    {
+        var bus = ScopedHandlerBus();
+
+        var failing = bus.SendAsync(_key, new FailingDirectWork { Reason = "jammed" }, Queue("q"));
+        var next = bus.SendAsync(_key, new DirectWork { Label = "next" }, Queue("q"));
+
+        var awaitFailing = () => failing;
+        var fault = (await awaitFailing.Should().ThrowAsync<FaultException<WorkFault>>()).Which;
+        fault.Data.Should().Be(new WorkFault("jammed"));
+        await next.WaitAsync(Limit);
+        HandlerStepLog.ReadWhat(_key).Where(x => x != "disposed").Should().Equal("fail", "next start", "next end");
+    }
+
+    [Fact]
+    public async Task A_command_without_the_attribute_sent_to_a_named_queue_goes_to_the_store_bus()
+    {
+        var bus = ScopedHandlerBus();
+        var sent = new StoreWork { Label = "a" };
+        var queued = new StoreWork { Label = "b" };
+
+        await bus.SendAsync(_key, sent, Queue("q"));
+        await bus.QueueAsync(_key, queued, Queue("q"));
+
+        _storeBus.Received.Should().Equal(new Received(_key, sent, Queue("q").Name), new Received(_key, queued, Queue("q").Name));
         HandlerStepLog.Read(_key).Should().BeEmpty();
     }
+
+    private CommandQueue Queue(string name) => $"test/{_key}/{name}";
 
     public async ValueTask DisposeAsync()
     {

@@ -4,7 +4,7 @@ using MicroPlumberd.Services;
 
 namespace MicroPlumberd.Tests.App.Srv;
 
-/// <summary>Executed by a direct handler invocation. Its handler logs <see cref="Label"/> and passes the gate armed for it.</summary>
+/// <summary>Executed by a direct handler invocation. Its handler logs "<see cref="Label"/> start", passes the gate armed for it, and logs "<see cref="Label"/> end".</summary>
 [DirectHandlerInvocation]
 public record DirectWork
 {
@@ -39,7 +39,7 @@ public record ValidatedDirectWork
     [Range(1, 10)] public int Count { get; init; } = 1;
 }
 
-/// <summary>Goes through the event store. Its handler logs <see cref="Label"/> and passes the gate armed for it.</summary>
+/// <summary>Goes through the event store. Its handler logs "<see cref="Label"/> start", passes the gate armed for it, and logs "<see cref="Label"/> end".</summary>
 public record StoreWork
 {
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -120,8 +120,9 @@ public partial class DirectHandlerInvocationCommandHandler : IDisposable
 
     private async Task Work(string id, string label)
     {
-        Log(id, label);
+        Log(id, $"{label} start");
         await HandlerGate.PassAsync(id, label);
+        Log(id, $"{label} end");
     }
 
     private void Log(string id, string what)
