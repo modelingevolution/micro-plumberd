@@ -104,29 +104,23 @@ public static class ContainerExtensions
         collection.AddBackgroundServiceIfMissing<CommandHandlerService>();
         collection.TryAddSingleton<ICommandHandlerReadiness>(sp => sp.GetRequiredService<CommandHandlerService>());
         collection.AddBackgroundServiceIfMissing<EventHandlerService>();
-        
+
         collection.TryAddSingleton(typeof(ISnapshotPolicy<>), typeof(AttributeSnaphotPolicy<>));
         if (scopedCommandBus)
         {
             collection.TryAddScoped<ICommandBus>(sp =>
             {
                 var pool = (CommandBusPoolScoped)sp.GetRequiredService<ICommandBusPool>();
-                var sb = new CommandBus(sp.GetRequiredService<IPlumber>(), pool,
-                    sp.GetRequiredService<ILogger<CommandBus>>());
+                var bus = new CommandBus(sp.GetRequiredService<IPlumber>(), pool, sp.GetRequiredService<ILogger<CommandBus>>());
                 pool.Init();
-                return sb;
+                return bus;
             });
             collection.TryAddSingleton<ICommandBusPool>(sp => new CommandBusPoolScoped(sp, commandBusPoolSize));
         }
         else
         {
-            collection.TryAddSingleton<ICommandBus>(sp =>
-            {
-                var pool = sp.GetRequiredService<ICommandBusPool>();
-                var sb = new CommandBus(sp.GetRequiredService<IPlumberInstance>(), pool,
-                    sp.GetRequiredService<ILogger<CommandBus>>());
-                return sb;
-            });
+            collection.TryAddSingleton<ICommandBus>(sp => new CommandBus(sp.GetRequiredService<IPlumberInstance>(),
+                sp.GetRequiredService<ICommandBusPool>(), sp.GetRequiredService<ILogger<CommandBus>>()));
             collection.TryAddSingleton<ICommandBusPool>(sp => new CommandBusPool(sp, commandBusPoolSize).Init());
         }
         collection.TryAddSingleton(typeof(IEventHandler<>), typeof(EventHandlerExecutor<>));
