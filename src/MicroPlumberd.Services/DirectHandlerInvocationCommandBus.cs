@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace MicroPlumberd.Services;
 
@@ -20,11 +19,7 @@ namespace MicroPlumberd.Services;
 /// </remarks>
 /// <param name="storeBus">The bus that appends commands to the event store.</param>
 /// <param name="services">The provider the handler's scope is created from.</param>
-/// <param name="logger">Logs each direct invocation at debug level.</param>
-internal sealed class DirectHandlerInvocationCommandBus(
-    ICommandBus storeBus,
-    IServiceProvider services,
-    ILogger<DirectHandlerInvocationCommandBus> logger) : ICommandBus
+internal sealed class DirectHandlerInvocationCommandBus(ICommandBus storeBus, IServiceProvider services) : ICommandBus
 {
     private static readonly ConcurrentDictionary<Type, bool> DeclaresDirectInvocation = new();
 
@@ -58,11 +53,8 @@ internal sealed class DirectHandlerInvocationCommandBus(
 
     private async Task Invoke(object recipientId, object command)
     {
-        var commandType = command.GetType();
-        logger.LogDebug("Invoking the handler of {CommandType} directly for recipient {RecipientId}.", commandType.Name, recipientId);
-
         await using var scope = services.CreateAsyncScope();
-        var handler = (ICommandHandler)scope.ServiceProvider.GetRequiredService(typeof(ICommandHandler<>).MakeGenericType(commandType));
+        var handler = (ICommandHandler)scope.ServiceProvider.GetRequiredService(typeof(ICommandHandler<>).MakeGenericType(command.GetType()));
         await handler.Execute(recipientId.ToString()!, command);
     }
 

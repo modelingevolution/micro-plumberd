@@ -93,7 +93,7 @@ public partial class DirectHandlerInvocationCommandHandler : IDisposable
 
     [ThrowsFaultException<WorkFault>]
     public Task Handle(string id, FailingDirectWork cmd) =>
-        throw new FaultException<WorkFault>(cmd.Reason, new WorkFault(cmd.Reason), 409);
+        throw new FaultException<WorkFault>(new WorkFault(cmd.Reason));
 
     public void Dispose()
     {

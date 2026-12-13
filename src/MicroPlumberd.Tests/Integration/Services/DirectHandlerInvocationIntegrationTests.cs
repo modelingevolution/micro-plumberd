@@ -34,18 +34,25 @@ public class DirectHandlerInvocationIntegrationTests(EventStoreServer eventStore
     [Fact]
     public async Task A_direct_stop_completes_while_a_store_path_command_of_the_same_handler_runs_in_a_named_queue()
     {
-        var bus = (await StartAsync()).GetRequiredService<ICommandBus>();
+        var services = await StartAsync();
+        var bus = services.GetRequiredService<ICommandBus>();
         var key = Guid.NewGuid().ToString("N");
         var gate = HandlerGate.Arm(key, "long");
+        var longWork = new StoreWork { Label = "long" };
+        var stop = new DirectStop();
 
-        var work = bus.SendAsync(key, new StoreWork { Label = "long" }, $"test/{key}");
+        var work = bus.SendAsync(key, longWork, $"test/{key}");
         await gate.Entered.WaitAsync(Limit);
-        await bus.SendAsync(key, new DirectStop()).WaitAsync(Limit);
+        await bus.SendAsync(key, stop).WaitAsync(Limit);
 
         work.IsCompleted.Should().BeFalse();
         HandlerStepLog.ReadWhat(key).Should().Equal("long", "stop", "disposed");
         gate.Open();
         await work.WaitAsync(Limit);
+
+        var client = services.GetRequiredService<IPlumberInstance>().Client;
+        (await EventsMentioning(client, longWork.Id, nameof(StoreWork))).Should().Equal(nameof(StoreWork), $"{nameof(StoreWork)}Executed");
+        (await EventsMentioning(client, stop.Id, nameof(DirectStop))).Should().BeEmpty();
     }
 
     [Fact]

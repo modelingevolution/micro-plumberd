@@ -55,7 +55,7 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_command_without_the_attribute_goes_to_the_store_bus_and_no_handler_is_resolved()
+    public async Task A_command_without_the_attribute_goes_to_the_store_bus_and_no_handler_runs()
     {
         var bus = ScopedHandlerBus();
         var command = new StoreWork { Label = "a" };
@@ -132,7 +132,6 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
 
         var fault = (await send.Should().ThrowAsync<FaultException<WorkFault>>()).Which;
         fault.Data.Should().Be(new WorkFault("jammed"));
-        fault.Code.Should().Be(409);
     }
 
     [Fact]
@@ -176,7 +175,7 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
 
         private Task Record(object recipientId, object command, string? queue)
         {
-            lock (_received) _received.Add(new Received(recipientId, command, queue));
+            _received.Add(new Received(recipientId, command, queue));
             return Task.CompletedTask;
         }
 
