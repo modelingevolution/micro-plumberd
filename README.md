@@ -298,6 +298,31 @@ ICommandBus bus; // from DI
 bus.SendAsync(Guid.NewGuid(), new CreateFoo() { Name = "Hello" });
 ```
 
+#### Direct handler invocation
+
+A command goes through the event store to its handler. For the rare command that must be executed at once, in the
+sender's process, with nothing in between (a Stop button, a held jog key), declare it on the command:
+
+```csharp
+[DirectHandlerInvocation]
+public record StopRobot { public Guid Id { get; init; } = Guid.NewGuid(); }
+
+await bus.SendAsync(robotId, new StopRobot());   // the sender's code is the same on both paths
+```
+
+`ICommandBus` resolves `ICommandHandler<StopRobot>` in the sender's process and executes it inside the call:
+
+- nothing is appended to the event store, only the events the handler itself appends; the command waits behind no
+  other command;
+- the handler runs in a new DI scope, disposed when it returns (a singleton handler is its one instance, a scoped
+  handler a new one), under the sender's operation context;
+- the handler's exception reaches the sender as thrown;
+- the call returns when the handler has returned: `timeout`, `fireAndForget` and `token` do not apply;
+- a send that names a queue goes through the event store to that queue, attribute or not.
+
+The sender's process needs the handler in DI: `AddCommandHandler<THandler>()` puts it there.
+Every command without the attribute goes through the event store.
+
 #### Scaling considerations
 If you are running many replicas of your service, you need to switch command-execution to persistent mode:
 

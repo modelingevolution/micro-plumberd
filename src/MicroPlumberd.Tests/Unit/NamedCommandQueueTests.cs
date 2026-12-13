@@ -1,8 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
 using MicroPlumberd.Services;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace MicroPlumberd.Tests.Unit;
 
@@ -125,24 +123,6 @@ public class NamedCommandQueueTests
         await bus.SendAsync(Guid.NewGuid(), new object());
 
         ((RecordingBus)bus).QueuesSeen.Should().Equal("program-edit/7", "program-edit/8", null);
-    }
-
-    [Fact]
-    public async Task A_command_executed_in_process_cannot_be_sent_to_a_queue()
-    {
-        var inner = new RecordingBus();
-        var registry = new InProcCommandRegistry();
-        registry.Register(typeof(TestInProcCommand), isSingleton: true);
-        var services = new ServiceCollection();
-        services.AddLogging();
-        await using var sp = services.BuildServiceProvider();
-        ICommandBus bus = new InProcCommandBusDecorator(inner, registry, sp, sp.GetRequiredService<ILogger<InProcCommandBusDecorator>>());
-
-        Func<Task> inProc = () => bus.SendAsync(Guid.NewGuid(), new TestInProcCommand(Guid.NewGuid(), "x"), "q");
-        await inProc.Should().ThrowAsync<InvalidOperationException>();
-
-        await bus.SendAsync(Guid.NewGuid(), new TestRemoteCommand(Guid.NewGuid(), "x"), "q");   // through the store: carried on
-        inner.QueuesSeen.Should().Equal("q");
     }
 
     [Theory]
