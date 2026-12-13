@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using FluentAssertions;
 using MicroPlumberd.Services;
 using MicroPlumberd.Tests.App.Srv;
@@ -132,6 +133,41 @@ public sealed class DirectHandlerInvocationCommandBusTests : IAsyncDisposable
 
         var fault = (await send.Should().ThrowAsync<FaultException<WorkFault>>()).Which;
         fault.Data.Should().Be(new WorkFault("jammed"));
+    }
+
+    [Fact]
+    public async Task A_scoped_handler_that_throws_is_disposed_when_the_send_has_thrown()
+    {
+        var bus = ScopedHandlerBus();
+
+        var send = () => bus.SendAsync(_key, new FailingDirectWork { Reason = "jammed" });
+
+        await send.Should().ThrowAsync<FaultException<WorkFault>>();
+        HandlerStepLog.ReadWhat(_key).Should().Equal("fail", "disposed");
+    }
+
+    [Fact]
+    public async Task The_bus_validator_refuses_a_direct_command_before_its_handler_runs()
+    {
+        var bus = ScopedHandlerBus();
+
+        var send = () => bus.SendAsync(_key, new ValidatedDirectWork { Label = "a", Count = 0 });   // [Range] only the bus validator checks
+
+        await send.Should().ThrowAsync<ValidationException>();
+        HandlerStepLog.Read(_key).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_handler_validator_refuses_a_direct_command_before_its_handler_runs()
+    {
+        var services = new ServiceCollection().AddScopedCommandHandler<DirectHandlerInvocationCommandHandler>();
+        _services = services.BuildServiceProvider();
+        var bus = new DirectHandlerInvocationCommandBus(_storeBus, _services);   // no bus validator above it
+
+        var send = () => bus.SendAsync(_key, new ValidatedDirectWork { Label = null });
+
+        await send.Should().ThrowAsync<ValidationException>();
+        HandlerStepLog.Read(_key).Should().BeEmpty();
     }
 
     [Fact]

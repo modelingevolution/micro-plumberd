@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel.DataAnnotations;
 using MicroPlumberd.Services;
 
 namespace MicroPlumberd.Tests.App.Srv;
@@ -18,12 +19,24 @@ public record DirectStop
     public Guid Id { get; init; } = Guid.NewGuid();
 }
 
-/// <summary>Executed by a direct handler invocation. Its handler throws <see cref="FaultException{WorkFault}"/> with <see cref="Reason"/>.</summary>
+/// <summary>Executed by a direct handler invocation. Its handler logs "fail" and throws <see cref="FaultException{WorkFault}"/> with <see cref="Reason"/>.</summary>
 [DirectHandlerInvocation]
 public record FailingDirectWork
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Reason { get; init; } = "";
+}
+
+/// <summary>
+/// Executed by a direct handler invocation. Its handler logs <see cref="Label"/>. <see cref="Label"/> is checked by both
+/// validators (a [Required] property); <see cref="Count"/> only by the bus's, which validates all properties.
+/// </summary>
+[DirectHandlerInvocation]
+public record ValidatedDirectWork
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    [Required] public string? Label { get; init; }
+    [Range(1, 10)] public int Count { get; init; } = 1;
 }
 
 /// <summary>Goes through the event store. Its handler logs <see cref="Label"/> and passes the gate armed for it.</summary>
@@ -91,9 +104,14 @@ public partial class DirectHandlerInvocationCommandHandler : IDisposable
         return Task.CompletedTask;
     }
 
+    public Task Handle(string id, ValidatedDirectWork cmd) => Work(id, cmd.Label!);
+
     [ThrowsFaultException<WorkFault>]
-    public Task Handle(string id, FailingDirectWork cmd) =>
+    public Task Handle(string id, FailingDirectWork cmd)
+    {
+        Log(id, "fail");
         throw new FaultException<WorkFault>(new WorkFault(cmd.Reason));
+    }
 
     public void Dispose()
     {
