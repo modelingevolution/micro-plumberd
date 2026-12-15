@@ -38,7 +38,7 @@ sealed class CommandBusPoolScoped(IServiceProvider sp, int maxCount) : CommandBu
     /// from this pool's OWN dedicated scope, which is the same instance the scoped <c>ICommandBus</c>
     /// factory would have handed it — the pooled buses are unchanged in everything but how they are built.
     /// They are also not decorated, which is correct: the decorators
-    /// (<c>InProcCommandBusDecorator</c>, <c>CommandBusAttributeValidator</c>) belong to the caller-facing
+    /// (<c>DirectHandlerInvocationCommandBus</c>, <c>CommandBusAttributeValidator</c>) belong to the caller-facing
     /// service, and a pooled bus is an internal transport rented by <see cref="CommandBusPool.RentScope"/>.
     /// </para>
     /// </remarks>

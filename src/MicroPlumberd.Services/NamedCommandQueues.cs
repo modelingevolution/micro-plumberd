@@ -1,9 +1,11 @@
 namespace MicroPlumberd.Services;
 
 /// <summary>
-/// The named command queues of one <see cref="CommandHandlerService"/>: per queue name, the commands run one after another
-/// in the order <see cref="Enqueue"/> was called. <see cref="Enqueue"/> takes the command's place synchronously, in the
-/// call, and returns at once: called from the subscription's delivery, the order of a queue is the order of the store.
+/// Named command queues: per queue name, the commands run one after another in the order <see cref="Enqueue"/> was called.
+/// <see cref="Enqueue"/> takes the command's place synchronously, in the call, and returns at once. A
+/// <see cref="CommandHandlerService"/> has its own set, called from the subscription's delivery, so the order of a queue is
+/// the order of the store; the direct path has one set per container (<see cref="DirectHandlerInvocationCommandBus"/>), so
+/// the order of a queue is the order of the sends.
 /// </summary>
 /// <remarks>
 /// A queue is a chain of tasks, not a thread: an idle queue costs nothing and is forgotten when its last command ends,
