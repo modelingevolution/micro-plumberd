@@ -253,37 +253,34 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     /// <summary>
     /// A stored command that cannot be read is answered as failed to its sender, the way a handler failure is, and skipped: the
     /// subscription goes on with the next command. It takes no turn in its queue (nothing runs). The sender waits on the command's
-    /// Guid id, which the default event-id convention stores as the event's id; metadata with no session is skipped unanswered.
+    /// Guid id, which the default event-id convention stores as the event's id; a command with no session to answer is skipped unanswered.
     /// </summary>
     async Task IUnreadableEventHandler.HandleUnreadable(OperationContext context, EventRecord record, EventRecord? link,
         EventDeserializationException failure)
     {
         var commandType = _eventMapper[record.EventType];
-        if (ReadableMetadata(context, record, link, commandType) is not { } m || m.SessionId() is not { } session || session == Guid.Empty)
+        if (SessionToAnswer(context, record, link, commandType) is not { } session)
         {
-            log.LogError(failure, "Command {CommandType} #{EventNumber} in stream {Stream} cannot be read: skipped, its metadata names no session to answer.",
+            log.LogError(failure, "Command {CommandType} #{EventNumber} in stream {Stream} cannot be read and names no session to answer: skipped.",
                 failure.EventType, failure.EventNumber, failure.StreamId);
             return;
         }
 
-        var commandId = record.EventId.ToGuid();
-        context.SetCausationId(commandId);
-        context.SetCorrelationId(m.CorrelationId());
-        context.SetUserId(m.UserId());
         await plumber.AppendCommandFailed(context, _serviceConventions.SessionOutStreamFromSessionIdConvention(session),
-            _serviceConventions.CommandNameConvention(commandType), commandId, TimeSpan.Zero, failure.Message, HttpStatusCode.InternalServerError);
+            _serviceConventions.CommandNameConvention(commandType), record.EventId.ToGuid(), TimeSpan.Zero, failure.Message,
+            HttpStatusCode.InternalServerError);
         log.LogError(failure, "Command {CommandType} #{EventNumber} in stream {Stream} cannot be read: answered as failed and skipped.",
             failure.EventType, failure.EventNumber, failure.StreamId);
     }
 
-    /// <summary>The command's metadata, or null when that cannot be read either.</summary>
-    private Metadata? ReadableMetadata(OperationContext context, EventRecord record, EventRecord? link, Type commandType)
+    /// <summary>The session the command's sender waits in, or null when its metadata cannot be read or names none.</summary>
+    private Guid? SessionToAnswer(OperationContext context, EventRecord record, EventRecord? link, Type commandType)
     {
         try
         {
-            return plumber.ReadMetadata(context, record, link, commandType);
+            return plumber.ReadMetadata(context, record, link, commandType).SessionId();
         }
-        catch (EventDeserializationException)
+        catch (Exception)
         {
             return null;
         }
