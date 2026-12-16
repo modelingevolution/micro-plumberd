@@ -1489,10 +1489,11 @@ public class PlumberEngine : IPlumberReadOnlyConfig
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal (object, Metadata) ReadEventData(OperationContext context, EventRecord er, EventRecord? eLink, Type t)
     {
+        var s = Serializer(t);
         object ev;
         try
         {
-            ev = Serializer(t).Deserialize(context, er.Data.Span, t)!;
+            ev = s.Deserialize(context, er.Data.Span, t)!;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -1511,10 +1512,11 @@ public class PlumberEngine : IPlumberReadOnlyConfig
         if (!Guid.TryParse(streamIdSuffix, out var aggregateId))
             aggregateId = streamIdSuffix.ToGuid();
 
+        var s = Serializer(t);
         JsonElement m;
         try
         {
-            m = Serializer(t).ParseMetadata(context, er.Metadata.Span);
+            m = s.ParseMetadata(context, er.Metadata.Span);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
