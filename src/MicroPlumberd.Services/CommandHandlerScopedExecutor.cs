@@ -319,7 +319,6 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
 
         var cmdStream = _serviceConventions.SessionOutStreamFromSessionIdConvention(sessionId);
         var cmdName = _serviceConventions.CommandNameConvention(command.GetType());
-        //var cmdId = m.CausationId() ?? m.EventId;//(command is IId id) ? id.Uuid : m.EventId;
         var id = IdDuckTyping.Instance.GetId(command);
         var cmdId = id is Guid g ? g : Guid.Parse(id.ToString());
 
@@ -346,15 +345,7 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
         }
         catch (ValidationException ex)
         {
-            var evt = new CommandFailed()
-            {
-                CommandId = cmdId,
-                Duration = sw.Elapsed,
-                Message = ex.Message,
-                Code = HttpStatusCode.BadRequest
-            };
-            var evtName = $"{cmdName}Failed";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
+            await plumber.AppendCommandFailed(operationContext, cmdStream, cmdName, cmdId, sw.Elapsed, ex.Message, HttpStatusCode.BadRequest);
         }
         catch (FaultException ex)
         {
@@ -369,15 +360,7 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
         }
         catch (Exception ex)
         {
-            var evt = new CommandFailed()
-            {
-                CommandId = cmdId,
-                Duration = sw.Elapsed,
-                Message = ex.Message,
-                Code = HttpStatusCode.InternalServerError
-            };
-            var evtName = $"{cmdName}Failed";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
+            await plumber.AppendCommandFailed(operationContext, cmdStream, cmdName, cmdId, sw.Elapsed, ex.Message, HttpStatusCode.InternalServerError);
             log.LogDebug(ex, "Command {CommandType}Failed appended to session steam {CommandStream}.", command.GetType().Name,
                 cmdStream);
         }

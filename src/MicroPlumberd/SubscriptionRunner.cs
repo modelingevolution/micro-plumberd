@@ -257,7 +257,7 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                 }
                 catch (Exception ex)
                 {
-                    l?.LogWarning($"Subscription '{subscription.StreamName}' was dropped. Will retry in 5sec.");
+                    l?.LogWarning(ex, $"Subscription '{subscription.StreamName}' was dropped. Will retry in 5sec.");
                     await Task.Delay(5000, subscription.CancellationToken);
                 }
             }
@@ -284,7 +284,7 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
         var context = OperationContext.Create(Flow.EventHandler);
         using var scope = context.CreateScope();
 
-        Type evType = null;
+        Type? evType = null;
         context.SetStreamName(subscription.StreamName);
 
         // Which stored event this is, set BEFORE deserialization: an event that cannot be read reaches the
@@ -314,6 +314,11 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                 l?.LogError(ex, $"Subscription '{subscription.StreamName}' encountered unhandled exception. Most likely because of Given/Handle methods throwing exceptions. Retry in 30sec.");
                 throw;
             }
+            catch (EventDeserializationException ex) when (model is IUnreadableEventHandler unreadable)
+            {
+                await unreadable.HandleUnreadable(context, e.Event, e.Link, ex);
+                return;
+            }
             catch (Exception ex)
             {
                 var l = plumber.Config.ServiceProvider.GetService<ILogger<SubscriptionRunner>>();
@@ -338,40 +343,6 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
 
             }
     }
-    //private async Task OnEvent(TypeEventConverter func, ResolvedEvent e, IEventHandler model)
-    //{
-    //    while(!subscription.CancellationToken.IsCancellationRequested)
-    //    try
-    //    {
-    //        if (!func(e.Event.EventType, out var t)) return;
-
-    //        var (ev, metadata) = plumber.ReadEventData(e.Event, e.Link,t);
-    //        using var scope = new InvocationScope();
-    //        plumber.Conventions.BuildInvocationContext(scope.Context, metadata);
-    //        await model.Handle(metadata, ev);
-    //        return;
-    //    }
-    //    catch (Exception ex)
-    //    {
-    //        var l = plumber.Config.ServiceProvider.GetService<ILogger<SubscriptionRunner>>();
-
-    //        l?.LogError(ex, $"Subscription '{subscription.StreamName}' encountered unhandled exception. Most likely because of Given/Handle methods throwing exceptions. Retry in 30sec.");
-    //        var decision = await
-    //            plumber.Config.HandleError(ex, subscription.StreamName, subscription.CancellationToken);
-    //        switch (decision)
-    //        {
-    //            case ErrorHandleDecision.Retry:
-    //                continue;
-    //            case ErrorHandleDecision.Cancel:
-    //                throw new OperationCanceledException("Operation canceled by user.");
-    //            case ErrorHandleDecision.Ignore:
-    //                return;
-    //        }
-
-
-    //    }
-    //}
-
     public async Task<IEventHandler> WithHandler<T>(TypeEventConverter func) where T : IEventHandler
     {
         var handler = plumber.ServiceProvider.GetService<IEventHandler<T>>() ?? (IEventHandler)plumber.ServiceProvider.GetRequiredService<T>();

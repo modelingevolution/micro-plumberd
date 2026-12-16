@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Net;
 using KurrentDB.Client;
 using MicroPlumberd.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +13,7 @@ namespace MicroPlumberd.Services;
 /// </summary>
 sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     PlumberEngine plumber,
-    IEnumerable<ICommandHandlerStarter> starters) : BackgroundService, IEventHandler, ICommandHandlerReadiness
+    IEnumerable<ICommandHandlerStarter> starters) : BackgroundService, IEventHandler, IUnreadableEventHandler, ICommandHandlerReadiness
 {
     private readonly Dictionary<Type, IEventHandler> _handlersByCommand = new();
     private readonly IServicesConvention _serviceConventions = plumber.Config.Conventions.ServicesConventions();
@@ -249,6 +250,42 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
 
     private readonly NamedCommandQueues _queues = new();
 
+    /// <summary>
+    /// A stored command that cannot be read is answered as failed to its sender, the way a handler failure is, and skipped: the
+    /// subscription goes on with the next command. It takes no turn in its queue (nothing runs). The sender waits on the command's
+    /// Guid id, which the default event-id convention stores as the event's id; a command with no session to answer is skipped unanswered.
+    /// </summary>
+    async Task IUnreadableEventHandler.HandleUnreadable(OperationContext context, EventRecord record, EventRecord? link,
+        EventDeserializationException failure)
+    {
+        var commandType = _eventMapper[record.EventType];
+        if (SessionToAnswer(context, record, link, commandType) is not { } session)
+        {
+            log.LogError(failure, "Command {CommandType} #{EventNumber} in stream {Stream} cannot be read and names no session to answer: skipped.",
+                failure.EventType, failure.EventNumber, failure.StreamId);
+            return;
+        }
+
+        await plumber.AppendCommandFailed(context, _serviceConventions.SessionOutStreamFromSessionIdConvention(session),
+            _serviceConventions.CommandNameConvention(commandType), record.EventId.ToGuid(), TimeSpan.Zero, failure.Message,
+            HttpStatusCode.InternalServerError);
+        log.LogError(failure, "Command {CommandType} #{EventNumber} in stream {Stream} cannot be read: answered as failed and skipped.",
+            failure.EventType, failure.EventNumber, failure.StreamId);
+    }
+
+    /// <summary>The session the command's sender waits in, or null when its metadata cannot be read or names none.</summary>
+    private Guid? SessionToAnswer(OperationContext context, EventRecord record, EventRecord? link, Type commandType)
+    {
+        try
+        {
+            return plumber.ReadMetadata(context, record, link, commandType).SessionId();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Runs one command in its own operation context, under the error policy.</summary>
     private async Task Execute(IEventHandler executor, Metadata m, object ev, string? queue)
     {
@@ -271,8 +308,8 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                 break;
             }
 
-            catch (Exception ex) // this won't be executed because of business exception, CommandExecutor have try/catch.
-                                 // This will be called because there is a problem with parsing arguments.
+            catch (Exception ex) // A failure outside the handler (resolving it, writing its answer). The handler's own exception
+                                 // is answered by the executor; a command that cannot be read never gets here (HandleUnreadable).
             {
                 var decision = await plumber.Config.HandleError(ex, context, default);
                 switch (decision)
