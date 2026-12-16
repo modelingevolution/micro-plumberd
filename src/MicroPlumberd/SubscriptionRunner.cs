@@ -257,7 +257,7 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                 }
                 catch (Exception ex)
                 {
-                    l?.LogWarning($"Subscription '{subscription.StreamName}' was dropped. Will retry in 5sec.");
+                    l?.LogWarning(ex, $"Subscription '{subscription.StreamName}' was dropped. Will retry in 5sec.");
                     await Task.Delay(5000, subscription.CancellationToken);
                 }
             }
@@ -284,7 +284,7 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
         var context = OperationContext.Create(Flow.EventHandler);
         using var scope = context.CreateScope();
 
-        Type evType = null;
+        Type? evType = null;
         context.SetStreamName(subscription.StreamName);
 
         // Which stored event this is, set BEFORE deserialization: an event that cannot be read reaches the
