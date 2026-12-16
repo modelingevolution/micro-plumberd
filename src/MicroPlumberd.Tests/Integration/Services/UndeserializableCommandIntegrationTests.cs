@@ -28,7 +28,7 @@ public class UndeserializableCommandIntegrationTests(EventStoreServer eventStore
     private async Task<ICommandBus> StartAsync()
     {
         _server.Configure(x => x
-            .AddPlumberd(eventStore.GetEventStoreSettings(), (_, c) => c.ServicesConfig().CommandLookBack = TimeSpan.Zero)
+            .AddPlumberd(eventStore.GetEventStoreSettings())
             .AddCommandHandler<QueuedWorkCommandHandler>());
         await _server.StartAsync();
         await _server.Host.Services.GetRequiredService<ICommandHandlerReadiness>().WhenSubscribed.WaitAsync(TimeSpan.FromSeconds(60));
