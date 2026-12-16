@@ -301,8 +301,7 @@ bus.SendAsync(Guid.NewGuid(), new CreateFoo() { Name = "Hello" });
 A stored command that the handler side cannot read back (for example, one carrying an object of an abstract type) does not
 reach its handler. Its sender is answered as failed, the same way as when a handler throws: `SendAsync` throws a `FaultException` whose message names the
 stream, the type, the number and the cause. The command is skipped, and the next command runs, in its queue or without one.
-The answer goes to the command's `Id` (the default event-id convention stores it as the event's id). A command whose
-metadata names no session is skipped without an answer.
+This holds for the catch-up command subscription, not for persistent-subscription mode.
 
 #### Direct handler invocation
 
