@@ -1489,17 +1489,10 @@ public class PlumberEngine : IPlumberReadOnlyConfig
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal (object, Metadata) ReadEventData(OperationContext context, EventRecord er, EventRecord? eLink, Type t)
     {
-        var streamIdSuffix = er.EventStreamId.Substring(er.EventStreamId.IndexOf('-') + 1);
-        if (!Guid.TryParse(streamIdSuffix, out var aggregateId))
-            aggregateId = streamIdSuffix.ToGuid();
-
-        var s = Serializer(t);
         object ev;
-        JsonElement m;
         try
         {
-            ev = s.Deserialize(context,er.Data.Span, t)!;
-            m = s.ParseMetadata(context, er.Metadata.Span);
+            ev = Serializer(t).Deserialize(context, er.Data.Span, t)!;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -1507,9 +1500,29 @@ public class PlumberEngine : IPlumberReadOnlyConfig
             throw new EventDeserializationException(er.EventStreamId, er.EventType, er.EventNumber.ToInt64(), ex);
         }
 
-        var metadata = MetadataFactory.Create(aggregateId, er.EventStreamId, er.EventId.ToGuid(),
+        return (ev, ReadMetadata(context, er, eLink, t));
+    }
+
+    /// <summary>The metadata of a stored event, read without its data: what the command path answers a command it cannot read with.</summary>
+    /// <exception cref="EventDeserializationException">The metadata cannot be parsed.</exception>
+    internal Metadata ReadMetadata(OperationContext context, EventRecord er, EventRecord? eLink, Type t)
+    {
+        var streamIdSuffix = er.EventStreamId.Substring(er.EventStreamId.IndexOf('-') + 1);
+        if (!Guid.TryParse(streamIdSuffix, out var aggregateId))
+            aggregateId = streamIdSuffix.ToGuid();
+
+        JsonElement m;
+        try
+        {
+            m = Serializer(t).ParseMetadata(context, er.Metadata.Span);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            throw new EventDeserializationException(er.EventStreamId, er.EventType, er.EventNumber.ToInt64(), ex);
+        }
+
+        return MetadataFactory.Create(aggregateId, er.EventStreamId, er.EventId.ToGuid(),
             er.EventNumber.ToInt64(), eLink?.EventNumber.ToInt64(), m);
-        return (ev, metadata);
     }
 
     private IEnumerable<EventData> MakeEvents(OperationContext context, IEnumerable<object> events, object? metadata, IAggregate? agg = null)
