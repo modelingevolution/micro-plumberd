@@ -311,8 +311,8 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
                 break;
             }
 
-            catch (Exception ex) // this won't be executed because of business exception, CommandExecutor have try/catch.
-                                 // This will be called because there is a problem with parsing arguments.
+            catch (Exception ex) // A failure outside the handler (resolving it, writing its answer). The handler's own exception
+                                 // is answered by the executor; a command that cannot be read never gets here (HandleUnreadable).
             {
                 var decision = await plumber.Config.HandleError(ex, context, default);
                 switch (decision)
