@@ -49,8 +49,8 @@ public class UndeserializableCommandIntegrationTests(EventStoreServer eventStore
 
         using (new AssertionScope())
         {
-            badAnswer.Should().NotBeNull("the command cannot be read back, so it cannot succeed")
-                .And.NotBeOfType<TimeoutException>("its sender is answered as failed, not left to wait out its timeout");
+            badAnswer.Should().BeOfType<FaultException>("its sender is answered as failed, as for a handler failure, not left to wait out its timeout");
+            badAnswer?.Message.Should().Match("Stored event 'QueuedWorkCarryingAPart' #0 in stream '>SessionIn-*' could not be deserialized (NotSupportedException).");
             goodAnswer.Should().BeNull("the next command of the same queue runs");
             QueuedWorkLog.Read(key).Should().Equal("good start", "good end");
         }

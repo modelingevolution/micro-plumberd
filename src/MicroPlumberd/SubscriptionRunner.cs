@@ -314,6 +314,11 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                 l?.LogError(ex, $"Subscription '{subscription.StreamName}' encountered unhandled exception. Most likely because of Given/Handle methods throwing exceptions. Retry in 30sec.");
                 throw;
             }
+            catch (EventDeserializationException ex) when (model is IUnreadableEventHandler unreadable)
+            {
+                await unreadable.HandleUnreadable(context, e.Event, e.Link, ex);
+                return;
+            }
             catch (Exception ex)
             {
                 var l = plumber.Config.ServiceProvider.GetService<ILogger<SubscriptionRunner>>();
