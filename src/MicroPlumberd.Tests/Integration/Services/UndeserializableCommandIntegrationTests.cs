@@ -1,5 +1,7 @@
+using System.Text;
 using FluentAssertions;
 using FluentAssertions.Execution;
+using KurrentDB.Client;
 using MicroPlumberd.Services;
 using MicroPlumberd.Testing;
 using MicroPlumberd.Tests.App.Srv;
@@ -52,6 +54,29 @@ public class UndeserializableCommandIntegrationTests(EventStoreServer eventStore
             badAnswer.Should().BeOfType<FaultException>("its sender is answered as failed, as for a handler failure, not left to wait out its timeout");
             badAnswer?.Message.Should().Match("Stored event 'QueuedWorkCarryingAPart' #0 in stream '>SessionIn-*' could not be deserialized (NotSupportedException).");
             goodAnswer.Should().BeNull("the next command of the same queue runs");
+            QueuedWorkLog.Read(key).Should().Equal("good start", "good end");
+        }
+    }
+
+    [Fact]
+    public async Task An_unreadable_command_whose_session_cannot_be_read_is_skipped_and_the_next_command_of_its_queue_runs()
+    {
+        var bus = await StartAsync();
+        var key = Guid.NewGuid().ToString("N");
+        var queue = $"test/{key}";
+
+        // Written straight to a session-in stream: a payload that cannot be read, and metadata whose session is not a Guid.
+        await using (var store = new KurrentDBClient(eventStore.GetEventStoreSettings()))
+            await store.AppendToStreamAsync($">SessionIn-{Guid.NewGuid()}", StreamState.Any,
+            [
+                new EventData(Uuid.NewUuid(), nameof(QueuedWorkCarryingAPart), Encoding.UTF8.GetBytes("""{"Label":"bad","Part":{}}"""),
+                    Encoding.UTF8.GetBytes($$"""{"RecipientId":"{{key}}","SessionId":"not-a-guid","Queue":"{{queue}}"}"""))
+            ]);
+        var goodAnswer = await AnswerOf(bus.SendAsync(key, new QueuedWork { Label = "good" }, queue));
+
+        using (new AssertionScope())
+        {
+            goodAnswer.Should().BeNull("the unreadable command is skipped and the next command of its queue runs");
             QueuedWorkLog.Read(key).Should().Equal("good start", "good end");
         }
     }
