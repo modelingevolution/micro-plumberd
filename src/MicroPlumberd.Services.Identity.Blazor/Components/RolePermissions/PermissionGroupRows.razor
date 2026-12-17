@@ -14,13 +14,19 @@
         <td class="mud-typography-align-center">
             @if (Vm.HasRead)
             {
-                <MudCheckBox T="bool?" TriState="true" Value="Vm.Read" ValueChanged="Vm.TickRead" Size="Size.Small" Dense="true" data-testid="group-read" />
+                <Observable Source="Vm.TickRead" Context="tick">
+                    <MudCheckBox T="bool?" TriState="true" Value="Vm.Read" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="group-read"
+                                 @attributes="Vm.TickRead.Bind(Vm.PressRead)" />
+                </Observable>
             }
         </td>
         <td class="mud-typography-align-center">
             @if (Vm.HasWrite)
             {
-                <MudCheckBox T="bool?" TriState="true" Value="Vm.Write" ValueChanged="Vm.TickWrite" Size="Size.Small" Dense="true" data-testid="group-write" />
+                <Observable Source="Vm.TickWrite" Context="tick">
+                    <MudCheckBox T="bool?" TriState="true" Value="Vm.Write" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="group-write"
+                                 @attributes="Vm.TickWrite.Bind(Vm.PressWrite)" />
+                </Observable>
             }
         </td>
     </tr>

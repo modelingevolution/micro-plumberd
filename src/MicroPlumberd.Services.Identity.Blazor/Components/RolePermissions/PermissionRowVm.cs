@@ -1,28 +1,30 @@
 using System.ComponentModel;
+using MicroPlumberd.Services.Identity.Blazor.ViewModels;
 using MicroPlumberd.Services.Identity.Permissions;
 
 namespace MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
 
 /// <summary>
 /// A permission row: a read model has a Read tick, a command a Write tick. Ticked when the role has the permission
-/// or a group above it of the same kind; a tick asks its page to grant or revoke it.
+/// or a group above it of the same kind; a tick sends the grant or the revoke, each a UI command (disabled in flight
+/// and when the user may not send it).
 /// </summary>
 public sealed class PermissionRowVm : INotifyPropertyChanged, IDisposable
 {
     private readonly PermissionNode _permission;
     private readonly IReadOnlyList<PermissionGroupId> _groupsAbove;
     private readonly RoleGrants _grants;
-    private readonly RolePermissionsVm _page;
 
     /// <summary>Creates the row of <paramref name="permission"/>, named <paramref name="name"/>, under <paramref name="groupsAbove"/> (outermost first).</summary>
     public PermissionRowVm(PermissionNode permission, string name, IReadOnlyList<PermissionGroupId> groupsAbove,
-        RoleGrants grants, RolePermissionsVm page)
+        RoleGrants grants, IUiCommandInvoker commands)
     {
         _permission = permission;
         _groupsAbove = groupsAbove;
         _grants = grants;
-        _page = page;
         Name = name;
+        Grant = commands.Create<GrantPermission, object>();
+        Revoke = commands.Create<RevokePermission, object>();
         _grants.PropertyChanged += OnGrantsChanged;
     }
 
@@ -54,8 +56,19 @@ public sealed class PermissionRowVm : INotifyPropertyChanged, IDisposable
     /// <inheritdoc/>
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>Ticked: grants the permission; unticked: revokes it.</summary>
-    public Task Tick(bool granted) => _page.Tick(Permission, granted);
+    /// <summary>Grants the permission to the role. Its handler declares no fault.</summary>
+    public UiCommand<GrantPermission, object> Grant { get; }
+
+    /// <summary>Revokes the permission from the role. Its handler declares no fault.</summary>
+    public UiCommand<RevokePermission, object> Revoke { get; }
+
+    /// <summary>What the tick sends now: the revoke when the box shows ticked, otherwise the grant.</summary>
+    public UiCommandBase Tick => IsGranted ? Revoke : Grant;
+
+    /// <summary>The tick pressed: decided from what the box shows.</summary>
+    public Task Press() => IsGranted
+        ? Revoke.ExecuteAsync(new RevokePermission { Permission = Permission })
+        : Grant.ExecuteAsync(new GrantPermission { Permission = Permission });
 
     internal bool ApplyFilter(string text)
     {
@@ -64,8 +77,11 @@ public sealed class PermissionRowVm : INotifyPropertyChanged, IDisposable
         return IsVisible;
     }
 
-    private void OnGrantsChanged(object? sender, PropertyChangedEventArgs e) =>
+    private void OnGrantsChanged(object? sender, PropertyChangedEventArgs e)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsGranted)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Tick)));
+    }
 
     /// <inheritdoc/>
     public void Dispose() => _grants.PropertyChanged -= OnGrantsChanged;

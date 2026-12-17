@@ -9,13 +9,19 @@
         <td class="mud-typography-align-center">
             @if (Vm.IsRead)
             {
-                <MudCheckBox T="bool" Value="Vm.IsGranted" ValueChanged="Vm.Tick" Size="Size.Small" Dense="true" data-testid="permission-read" />
+                <Observable Source="Vm.Tick" Context="tick">
+                    <MudCheckBox T="bool" Value="Vm.IsGranted" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="permission-read"
+                                 @attributes="Vm.Tick.Bind(Vm.Press)" />
+                </Observable>
             }
         </td>
         <td class="mud-typography-align-center">
             @if (Vm.IsWrite)
             {
-                <MudCheckBox T="bool" Value="Vm.IsGranted" ValueChanged="Vm.Tick" Size="Size.Small" Dense="true" data-testid="permission-write" />
+                <Observable Source="Vm.Tick" Context="tick">
+                    <MudCheckBox T="bool" Value="Vm.IsGranted" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="permission-write"
+                                 @attributes="Vm.Tick.Bind(Vm.Press)" />
+                </Observable>
             }
         </td>
     </tr>
