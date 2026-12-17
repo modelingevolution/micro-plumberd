@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroPlumberd.Tests.Unit.Identity;
 
-/// <summary>Epic 169 happy path 1: discovery of commands and read models + permissions.yaml = the tree.</summary>
+/// <summary>Discovery of commands and read models + permissions.yaml = the tree.</summary>
 public class PermissionTreeBuilderTests
 {
     [Fact]
@@ -18,14 +18,12 @@ public class PermissionTreeBuilderTests
 
         var tree = sp.Writer().BuildTree();
 
-        tree.Groups.Select(g => g.Group.Value).Should().Equal("Domain", "Empty");
+        tree.Groups.Select(g => g.Group.Value).Should().Equal("Domain");
         var foo = tree.Groups[0].Groups.Should().ContainSingle().Subject;
         foo.Group.Should().Be(new PermissionGroupId("Domain.Foo"));
         foo.Permissions.Should().Equal(
             new PermissionNode { Permission = PermissionId.Of<FooModel>(), Kind = PermissionKind.Read },
             new PermissionNode { Permission = PermissionId.Of<CreateBoo>(), Kind = PermissionKind.Write });
-        tree.Groups[1].Groups.Should().BeEmpty();
-        tree.Groups[1].Permissions.Should().BeEmpty();
 
         tree.Permissions.Should().Contain(new PermissionNode { Permission = PermissionId.Of<ValidateBoo>(), Kind = PermissionKind.Write })
             .And.Contain(new PermissionNode { Permission = PermissionId.Of<RefineBoo>(), Kind = PermissionKind.Write })

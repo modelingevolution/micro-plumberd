@@ -57,9 +57,7 @@ public class Program
         builder.Services.AddPlumberd(connection, ConfigurePlumberd, true)
             .AddCron()
             .AddScopedCommandHandler<StartWorkflowHandler>()
-            .AddSingletonCommandHandler<CompleteWorkflowHandler>()
-            .AddSingletonCommandHandler<OrderCommandHandler>()
-            .AddSingletonEventHandler<OrdersModel>();
+            .AddSingletonCommandHandler<CompleteWorkflowHandler>();
 
         builder.Services.AddPlumberdIdentity(async (sp,flow) =>
         {
@@ -72,7 +70,7 @@ public class Program
             return null;
         });
 
-        // epic 169: the permission tree from this app's handlers, permissions.yaml and Permissions.resx,
+        // The permission tree from this app's handlers, permissions.yaml and Permissions.resx,
         // and the role-permissions page (/roles/{Id}/permissions).
         builder.Services.AddPermissionTree(typeof(Program).Assembly)
             .AddRolePermissionsPage();

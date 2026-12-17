@@ -3,8 +3,7 @@ using Microsoft.Extensions.Localization;
 namespace MicroPlumberd.Services.Identity.Permissions;
 
 /// <summary>
-/// Display names of permissions and groups from the app's <c>Permissions.resx</c>, in the current UI culture
-/// (epic 169 README § "Display names are resources"). A missing name shows its key.
+/// Display names of permissions and groups from the app's <c>Permissions.resx</c>, in the current UI culture. A missing name shows its key.
 /// </summary>
 public sealed class PermissionNames(IStringLocalizerFactory localizers, PermissionTreeSource app)
 {

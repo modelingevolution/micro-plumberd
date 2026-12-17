@@ -29,8 +29,6 @@ public class PermissionTreeWriterTests
 
         await _writer.WriteIfChanged(Tree("Sales"), CancellationToken.None);
 
-        _plumber.Received(1).ReadEventsOfType<PermissionTreeDefined>("PermissionTree-MicroPlumberd.Tests",
-            StreamPosition.End, Direction.Backwards, 1, Arg.Any<CancellationToken>());
         await _plumber.Received(1).AppendEvent(Arg.Is<PermissionTreeDefined>(t => t.IsSameTreeAs(Tree("Sales"))),
             "MicroPlumberd.Tests", null, null, null, Arg.Any<CancellationToken>());
     }

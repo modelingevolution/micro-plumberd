@@ -5,33 +5,28 @@ using MicroPlumberd.Services.Identity.ReadModels;
 namespace MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
 
 /// <summary>
-/// The role-permissions page of one circuit: the role shown and the stored permission tree as rows
-/// (epic 169 README § "The roles list and the role-permissions page"). Follows <see cref="PermissionTreeModel"/>.
+/// The role-permissions page of one circuit: the role shown and the stored permission tree as rows.
 /// </summary>
-public sealed class RolePermissionsVm : INotifyPropertyChanged, IDisposable
+public sealed class RolePermissionsVm : INotifyPropertyChanged
 {
-    private readonly PermissionTreeModel _tree;
     private readonly RolesModel _roles;
-    private readonly PermissionNames _names;
 
     /// <summary>Creates the page's view-model over the singleton read models.</summary>
     public RolePermissionsVm(PermissionTreeModel tree, RolesModel roles, PermissionNames names)
     {
-        _tree = tree;
         _roles = roles;
-        _names = names;
-        ShowTree();
-        _tree.PropertyChanged += OnTreeChanged;
+        Groups = tree.Tree.Groups.Select(g => new PermissionGroupRowVm(g, 0, names)).ToList();
+        Permissions = tree.Tree.Permissions.Select(p => new PermissionRowVm(p, 0, names)).ToList();
     }
 
     /// <summary>The name of the role whose permissions are shown.</summary>
     public string RoleName { get; private set; } = string.Empty;
 
     /// <summary>The top groups, collapsed.</summary>
-    public IReadOnlyList<PermissionGroupRowVm> Groups { get; private set; } = [];
+    public IReadOnlyList<PermissionGroupRowVm> Groups { get; }
 
     /// <summary>The permissions at the root of the tree.</summary>
-    public IReadOnlyList<PermissionRowVm> Permissions { get; private set; } = [];
+    public IReadOnlyList<PermissionRowVm> Permissions { get; }
 
     /// <inheritdoc/>
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -39,23 +34,7 @@ public sealed class RolePermissionsVm : INotifyPropertyChanged, IDisposable
     /// <summary>Shows the permissions of <paramref name="role"/>.</summary>
     public void Open(RoleIdentifier role)
     {
-        RoleName = _roles.GetById(role)?.Name ?? string.Empty;
+        RoleName = _roles.GetById(role).Name;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RoleName)));
     }
-
-    private void OnTreeChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        ShowTree();
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Groups)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Permissions)));
-    }
-
-    private void ShowTree()
-    {
-        Groups = _tree.Tree.Groups.Select(g => new PermissionGroupRowVm(g, _names)).ToList();
-        Permissions = _tree.Tree.Permissions.Select(p => new PermissionRowVm(p, _names)).ToList();
-    }
-
-    /// <inheritdoc/>
-    public void Dispose() => _tree.PropertyChanged -= OnTreeChanged;
 }

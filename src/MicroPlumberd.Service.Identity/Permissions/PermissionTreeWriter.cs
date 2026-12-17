@@ -6,7 +6,7 @@ namespace MicroPlumberd.Services.Identity.Permissions;
 /// <summary>
 /// At startup: builds the app's permission tree from its registered command handlers and event handlers and its
 /// <c>permissions.yaml</c>, and appends <see cref="PermissionTreeDefined"/> only if the tree differs from the last one
-/// in the app's stream, or there is none (epic 169 README § "At startup the tree is written").
+/// in the app's stream, or there is none.
 /// </summary>
 internal sealed class PermissionTreeWriter(
     IPlumberInstance plumber,

@@ -17,7 +17,7 @@ public enum PermissionKind
 
 /// <summary>
 /// The app's whole permission tree, appended at startup to the stream <c>PermissionTree-{app assembly name}</c>
-/// when it differs from the last one there, or there is none (epic 169 README § "At startup the tree is written").
+/// when it differs from the last one there, or there is none.
 /// </summary>
 [OutputStream(PermissionTreeStream.Category)]
 public sealed record PermissionTreeDefined

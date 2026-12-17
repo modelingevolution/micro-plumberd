@@ -11,9 +11,6 @@ public sealed class PermissionTreeSource(Assembly appAssembly)
     /// <summary>The app assembly's name: the stream <c>PermissionTree-{Name}</c> holds its tree.</summary>
     public string Name { get; } = appAssembly.GetName().Name!;
 
-    /// <summary>The app's assembly.</summary>
-    public Assembly Assembly => appAssembly;
-
     /// <summary>Opens the embedded <c>permissions.yaml</c> of the app.</summary>
     public TextReader OpenPermissionsYaml()
     {

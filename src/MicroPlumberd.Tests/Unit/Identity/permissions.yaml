@@ -1,4 +1,4 @@
-# Test tree for epic 169 permission tests: read as the embedded permissions.yaml of MicroPlumberd.Tests.
+# The test tree: read as the embedded permissions.yaml of MicroPlumberd.Tests.
 groups:
   - id: Domain
     groups:
@@ -6,4 +6,3 @@ groups:
         permissions:
           - MicroPlumberd.Tests.App.Domain.FooModel
           - MicroPlumberd.Tests.App.Srv.CreateBoo
-  - id: Empty

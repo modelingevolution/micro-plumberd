@@ -4,8 +4,7 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace MicroPlumberd.Services.Identity.Permissions;
 
 /// <summary>
-/// Builds the permission tree from the app's discovered types and its <c>permissions.yaml</c>
-/// (epic 169 README § "The hierarchy is a file", § "At startup the tree is written", step 1).
+/// Builds the permission tree from the app's discovered types and its <c>permissions.yaml</c>.
 /// </summary>
 public static class PermissionTreeBuilder
 {
@@ -26,7 +25,7 @@ public static class PermissionTreeBuilder
         var file = new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
             .Build()
-            .Deserialize<PermissionsFile?>(permissionsYaml) ?? new PermissionsFile();
+            .Deserialize<PermissionsFile>(permissionsYaml);
 
         PermissionGroupNode ToNode(GroupEntry entry) => new()
         {
