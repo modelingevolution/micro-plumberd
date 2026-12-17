@@ -1,6 +1,7 @@
 using MicroPlumberd.Services.Identity.Blazor.ViewModels;
 using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.Roles;
+using Microsoft.Extensions.Localization;
 
 namespace MicroPlumberd.Services.Identity.Blazor.Components.Roles;
 
@@ -8,7 +9,8 @@ namespace MicroPlumberd.Services.Identity.Blazor.Components.Roles;
 public sealed class DeleteRoleVm : RoleDialogVm
 {
     /// <summary>Creates the closed dialog.</summary>
-    public DeleteRoleVm(ICommandBus bus, IPermissionContext permissions) : base(bus, permissions) =>
+    public DeleteRoleVm(ICommandBus bus, IPermissionContext permissions, IStringLocalizer<RoleRefusals> refusals)
+        : base(bus, permissions, refusals) =>
         Delete = this.Create<DeleteRole, RoleRefused>();
 
     /// <summary>The name of the role asked about.</summary>
@@ -16,6 +18,8 @@ public sealed class DeleteRoleVm : RoleDialogVm
 
     /// <summary>Deletes the role the dialog was opened for.</summary>
     public UiCommand<DeleteRole, RoleRefused> Delete { get; private set; }
+
+    private protected override UiCommand<RoleRefused> Command => Delete;
 
     /// <summary>Opens the dialog for <paramref name="role"/>.</summary>
     public void Open(Role role)

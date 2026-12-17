@@ -1,6 +1,7 @@
 using MicroPlumberd.Services.Identity.Blazor.ViewModels;
 using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.Roles;
+using Microsoft.Extensions.Localization;
 
 namespace MicroPlumberd.Services.Identity.Blazor.Components.Roles;
 
@@ -10,7 +11,8 @@ public sealed class AddRoleVm : RoleDialogVm
     private string _name = string.Empty;
 
     /// <summary>Creates the closed dialog.</summary>
-    public AddRoleVm(ICommandBus bus, IPermissionContext permissions) : base(bus, permissions) =>
+    public AddRoleVm(ICommandBus bus, IPermissionContext permissions, IStringLocalizer<RoleRefusals> refusals)
+        : base(bus, permissions, refusals) =>
         Create = this.Create<CreateRole, RoleRefused>();
 
     /// <summary>The name typed.</summary>
@@ -18,6 +20,8 @@ public sealed class AddRoleVm : RoleDialogVm
 
     /// <summary>Adds the role; holds the refusal or the missing name.</summary>
     public UiCommand<CreateRole, RoleRefused> Create { get; private set; }
+
+    private protected override UiCommand<RoleRefused> Command => Create;
 
     /// <summary>Opens the dialog empty, for a new role id (kept for every retry of this dialog).</summary>
     public void Open()

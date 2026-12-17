@@ -21,5 +21,6 @@ public static class ContainerExtensions
     /// (<see cref="RolesCommandHandler"/>: add, rename, delete through RoleManager). Needs <c>AddPlumberdIdentity</c>.
     /// </summary>
     public static IServiceCollection AddRolesList(this IServiceCollection services) =>
-        services.AddScoped<RolesListVm>().AddScopedCommandHandler<RolesCommandHandler>();
+        services.AddScoped<RolesListVm>().AddScoped<AddRoleVm>().AddScoped<RenameRoleVm>().AddScoped<DeleteRoleVm>()
+            .AddScopedCommandHandler<RolesCommandHandler>();
 }

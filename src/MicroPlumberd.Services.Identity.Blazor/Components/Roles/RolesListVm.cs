@@ -1,4 +1,3 @@
-using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
 using ModelingEvolution.Observable;
 
@@ -12,12 +11,12 @@ public sealed class RolesListVm : IDisposable
 {
     private readonly ObservableCollectionView<RoleRowVm, Role> _rows;
 
-    /// <summary>Creates the list over the singleton roles read model, the circuit's bus and the user's permissions.</summary>
-    public RolesListVm(RolesModel roles, ICommandBus bus, IPermissionContext permissions)
+    /// <summary>Creates the list over the singleton roles read model and the circuit's three dialogs.</summary>
+    public RolesListVm(RolesModel roles, AddRoleVm add, RenameRoleVm rename, DeleteRoleVm delete)
     {
-        Add = new AddRoleVm(bus, permissions);
-        Rename = new RenameRoleVm(bus, permissions);
-        Delete = new DeleteRoleVm(bus, permissions);
+        Add = add;
+        Rename = rename;
+        Delete = delete;
         _rows = new ObservableCollectionView<RoleRowVm, Role>(Row, roles.Items);
     }
 

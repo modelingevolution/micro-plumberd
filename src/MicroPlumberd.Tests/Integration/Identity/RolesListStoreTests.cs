@@ -55,6 +55,7 @@ public class RolesListStoreTests(EventStoreServer eventStore) : IClassFixture<Ev
         list.Add.Open();
         await list.Add.Confirm();
         list.Add.Create.Invalid!.ErrorMessage.Should().Be("Role name is required");
+        list.Add.Error.Should().Be("Role name is required");
 
         list.Add.Name = "Clerk";
         await list.Add.Confirm();
@@ -66,6 +67,7 @@ public class RolesListStoreTests(EventStoreServer eventStore) : IClassFixture<Ev
         await list.Add.Confirm();
         list.Add.Asking.Should().BeTrue();
         list.Add.Create.Fault.Should().BeEquivalentTo(new RoleRefused(["DuplicateRoleName"], "Clerk"));
+        list.Add.Error.Should().Be("Role name 'Clerk' is already taken.");
 
         var clerk = list.Rows.Single(r => r.Name == "Clerk");
         clerk.Rename();

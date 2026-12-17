@@ -74,6 +74,7 @@ public class RolesListVmTests : IDisposable
 
         _list.Add.Asking.Should().BeTrue();
         _list.Add.Create.Fault!.Codes.Should().Equal("DuplicateRoleName");
+        _list.Add.Error.Should().Be("Role name 'Clerk' is already taken.");
 
         _list.Add.Name = "Driver";
         await _list.Add.Confirm();
@@ -110,7 +111,6 @@ public class RolesListVmTests : IDisposable
         using var ctx = new TestContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddMudServices();
-        ctx.Services.AddLocalization();
         var view = ctx.Render(b =>
         {
             b.OpenComponent<MudBlazor.MudPopoverProvider>(0);

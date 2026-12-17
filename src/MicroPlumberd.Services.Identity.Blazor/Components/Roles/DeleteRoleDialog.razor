@@ -1,6 +1,4 @@
 @using ModelingEvolution.Observable.Blazor
-@using Microsoft.Extensions.Localization
-@inject IStringLocalizer<RoleRefusals> Refusals
 
 <Observable Source="Vm">
     <MudDialog @bind-Visible="Vm.Asking">
@@ -10,9 +8,9 @@
                 <MudStack Spacing="2">
                     <MudText>Are you sure you want to delete role <strong>@Vm.RoleName</strong>?</MudText>
                     <MudAlert Severity="Severity.Warning">This action cannot be undone.</MudAlert>
-                    @if (delete.Fault is { } refused)
+                    @if (Vm.Error is { } error)
                     {
-                        <MudAlert Severity="Severity.Error">@RoleRefusals.Of(Refusals, refused)</MudAlert>
+                        <MudAlert Severity="Severity.Error">@error</MudAlert>
                     }
                 </MudStack>
             </Observable>
