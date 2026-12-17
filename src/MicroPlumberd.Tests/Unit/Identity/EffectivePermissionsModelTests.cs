@@ -54,6 +54,19 @@ public class EffectivePermissionsModelTests
         _model.For(_user, PlaceOrder).IsGranted.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task ADeletedRole_StopsGrantingItsUsers()
+    {
+        await Tree(new PermissionNode { Permission = PlaceOrder, Kind = PermissionKind.Write });
+        await User(new RoleAdded { RoleId = _role });
+        await Role(new PermissionGranted { Permission = PlaceOrder });
+        await Role(new GroupGranted { Group = Sales, Kind = PermissionKind.Write });
+
+        await Role(new RoleDeleted());
+
+        _model.For(_user, PlaceOrder).IsGranted.Should().BeFalse();
+    }
+
     private Task Tree(params PermissionNode[] sales) => Fold($"{PermissionTreeStream.Category}-{App.Name}",
         new PermissionTreeDefined { Groups = [new PermissionGroupNode { Group = Sales, Groups = [], Permissions = sales }], Permissions = [] });
 

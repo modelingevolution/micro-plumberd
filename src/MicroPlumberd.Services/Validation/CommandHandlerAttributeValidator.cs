@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroPlumberd.Services;
 
@@ -8,7 +7,8 @@ namespace MicroPlumberd.Services;
 /// validates the command using data annotations, before execution.
 /// </summary>
 /// <typeparam name="T">The type of command to validate and handle.</typeparam>
-public class CommandHandlerAttributeValidator<T>(ICommandHandler<T> nx, IServiceProvider sp) : ICommandHandler<T>
+public class CommandHandlerAttributeValidator<T>(ICommandHandler<T> nx, IEnumerable<ICommandHandlerCheck> checks, IServiceProvider sp)
+    : ICommandHandler<T>
 {
     /// <summary>
     /// Runs the registered checks, validates the command using data annotations, then executes it.
@@ -19,7 +19,7 @@ public class CommandHandlerAttributeValidator<T>(ICommandHandler<T> nx, IService
     /// <exception cref="ValidationException">Thrown when the command fails validation.</exception>
     public Task<object?> Execute(string id, T command)
     {
-        foreach (var check in sp.GetServices<ICommandHandlerCheck>())
+        foreach (var check in checks)
             check.Check(command!);
         var validationContext = new ValidationContext(command, sp, null);
         Validator.ValidateObject(command, validationContext);

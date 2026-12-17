@@ -168,13 +168,12 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
     public void Revoke(PermissionGroupId group, PermissionKind kind, PermissionTreeDefined tree)
     {
         var path = tree.GroupsDownTo(group);
-        var removed = path.Count == 0 ? [] : path[^1].PermissionsOf(kind).ToHashSet();
-        ReplaceGrantedGroups(path.Count == 0 ? [] : path.SkipLast(1), kind, removed);
+        var removed = path[^1].PermissionsOf(kind).ToHashSet();
+        ReplaceGrantedGroups(path.SkipLast(1), kind, removed);
 
-        var groupsUnder = path.Count == 0 ? [group] : GroupsUnder(path[^1]);
-        foreach (var granted in groupsUnder.Where(g => State.Groups.Contains(new GroupGrant(g, kind))))
-            AppendPendingChange(new GroupRevoked { Group = granted, Kind = kind });
-        foreach (var permission in removed.Where(State.Permissions.Contains))
+        foreach (var under in GroupsUnder(path[^1]))
+            AppendPendingChange(new GroupRevoked { Group = under, Kind = kind });
+        foreach (var permission in removed)
             AppendPendingChange(new PermissionRevoked { Permission = permission });
     }
 

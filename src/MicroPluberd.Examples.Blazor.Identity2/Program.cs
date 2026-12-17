@@ -1,5 +1,6 @@
 ﻿using MicroPluberd.Examples.Blazor.Identity2.Components.Pages;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Identity;
 
 using MudBlazor.Services;
@@ -11,7 +12,6 @@ using MicroPlumberd.Services;
 using MicroPlumberd.Services.Identity;
 using KurrentDB.Client;
 using MicroPlumberd;
-using System.Security.Claims;
 using MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic;
 using MicroPlumberd.Services.Cron;
 using MicroPlumberd.Services.Identity.Blazor;
@@ -63,19 +63,10 @@ public class Program
             .AddScopedCommandHandler<StartWorkflowHandler>()
             .AddSingletonCommandHandler<CompleteWorkflowHandler>();
 
-        builder.Services.AddPlumberdIdentity(async (sp,flow) =>
-        {
-            if (flow == Flow.Component)
-            {
-                var p = await sp.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync();
-                return p?.User?.FindFirstValue(ClaimTypes.NameIdentifier)!;
-            }
-
-            return null;
-        },
-        // The UI's commands are sent from Blazor components: without this flow the user above is never asked for,
-        // and commands carry no user (observed 2026-12-17, epic 169 happy path 3).
-        _ => new ValueTask<Flow>(Flow.Component));
+        // Commands carry the user of the circuit that sends them; a send outside a circuit (cron, a hosted service) carries none.
+        builder.Services.AddScoped<CircuitUser>();
+        builder.Services.AddScoped<CircuitHandler, CircuitUserHandler>();
+        builder.Services.AddPlumberdIdentity((sp, _) => Task.FromResult(sp.GetRequiredService<CircuitUser>().UserId!));
 
         // The permission tree from this app's handlers, permissions.yaml and Permissions.resx,
         // and the role-permissions page (/roles/{Id}/permissions).

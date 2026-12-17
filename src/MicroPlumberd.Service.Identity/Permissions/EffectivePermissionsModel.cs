@@ -59,6 +59,14 @@ public partial class EffectivePermissionsModel(PermissionTreeSource app)
         return FoldUsersOf(role);
     }
 
+    private Task Given(Metadata m, RoleDeleted ev)
+    {
+        var role = m.StreamId<RoleIdentifier>();
+        _permissionsByRole.Remove(role);
+        _groupsByRole.Remove(role);
+        return FoldUsersOf(role);
+    }
+
     private Task Given(Metadata m, RoleAdded ev)
     {
         var user = m.StreamId<UserIdentifier>();
