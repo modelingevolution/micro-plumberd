@@ -1,0 +1,32 @@
+@* Replaces Blazor's AuthorizeRouteView in an app's Routes.razor (epic 169 README § "Pages: the router decides"):
+   the address's nav entry decides before the page or its view-model is created. Granted, AuthorizeRouteView renders
+   the page as before (signing in, [Authorize]); refused, the app's NotAuthorized content in the default layout. *@
+@using Microsoft.AspNetCore.Components.Authorization
+@inject INavAccess Access
+@inject NavigationManager Navigation
+
+@if (Access.For(Navigation.ToBaseRelativePath(Navigation.Uri)).IsGranted)
+{
+    <AuthorizeRouteView RouteData="RouteData" DefaultLayout="DefaultLayout" NotAuthorized="NotAuthorized" />
+}
+else if (_user is not null)
+{
+    <LayoutView Layout="DefaultLayout">@NotAuthorized?.Invoke(_user)</LayoutView>
+}
+
+@code {
+    private AuthenticationState? _user;
+
+    /// <summary>The route the Router found.</summary>
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+
+    /// <summary>The layout of a page that names none, and of the NotAuthorized content.</summary>
+    [Parameter] public Type? DefaultLayout { get; set; }
+
+    /// <summary>The app's content for a user who may not open the address.</summary>
+    [Parameter] public RenderFragment<AuthenticationState>? NotAuthorized { get; set; }
+
+    [CascadingParameter] private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync() => _user = await AuthenticationState;
+}

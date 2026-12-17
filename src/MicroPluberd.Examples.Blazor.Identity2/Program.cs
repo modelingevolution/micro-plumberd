@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using MudBlazor.Services;
 using MicroPluberd.Examples.Blazor.Identity2.Components;
 using MicroPluberd.Examples.Blazor.Identity2.Components.Account;
+using MicroPluberd.Examples.Blazor.Identity2.Components.Layout;
 
 using MicroPlumberd.Services;
 using MicroPlumberd.Services.Identity;
@@ -21,6 +22,9 @@ namespace MicroPluberd.Examples.Blazor.Identity2;
 
 public class Program
 {
+    public const string JobsPath = "/jobs";
+    public const string RolesPath = "/roles";
+
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
@@ -73,6 +77,12 @@ public class Program
         builder.Services.AddPermissionTree(typeof(Program).Assembly)
             .AddRolePermissionsPage();
 
+        // The menu entries and the addresses they open, by permission group: the router (AccessRouteView in Routes.razor)
+        // and the menu (NavMenuVm) ask the same entries.
+        builder.Services.AddNavEntry(JobsPath, new("Jobs"))
+            .AddNavEntry(RolesPath, new("Administration"))
+            .AddScoped<NavMenuVm>();
+
         // The jobs page's view-models; transient, so the access they read is the user's at each page open.
         builder.Services.AddTransient<JobsVm>().AddTransient<JobsPanelVm>();
 
@@ -121,14 +131,11 @@ public class Program
 
         app.Run();
     }
-    private static void ConfigurePlumberd(IServiceProvider sp, IPlumberConfig x)
-    {
 
-    }
+    private static void ConfigurePlumberd(IServiceProvider sp, IPlumberConfig x) { }
 
     private static async Task<KurrentDBClientSettings> GetEventStoreSettings(IConfiguration config)
     {
-        
         var connectionString = config.GetValue<string>("EventStore");
         var conn = KurrentDBClientSettings.Create(connectionString!);
         await conn.WaitUntilReady(TimeSpan.FromSeconds(120));
