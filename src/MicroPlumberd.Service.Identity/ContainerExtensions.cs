@@ -67,7 +67,8 @@ namespace MicroPlumberd.Services.Identity
         /// Adds the app's permission tree: at startup the tree is built from the registered command
         /// handlers (Write) and event handlers (Read) and the <c>permissions.yaml</c> embedded in
         /// <paramref name="appAssembly"/>, and appended to the stream <c>PermissionTree-{assembly name}</c> if it changed.
-        /// Names come from the app's <c>Permissions.resx</c>.
+        /// Names come from the app's <c>Permissions.resx</c>. The grants of roles are stored by
+        /// <see cref="RoleGrantsCommandHandler"/> and read from <see cref="RoleGrantsModel"/>.
         /// </summary>
         /// <param name="services">The service collection to add services to.</param>
         /// <param name="appAssembly">The app's assembly, holding <c>permissions.yaml</c> and <c>Permissions.resx</c>.</param>
@@ -79,6 +80,8 @@ namespace MicroPlumberd.Services.Identity
             services.AddSingleton<PermissionNames>();
             services.AddSingletonEventHandler<PermissionTreeModel>();
             services.AddHostedService<PermissionTreeWriter>();
+            services.AddScopedCommandHandler<RoleGrantsCommandHandler>();
+            services.AddSingletonEventHandler<RoleGrantsModel>();
             return services;
         }
 

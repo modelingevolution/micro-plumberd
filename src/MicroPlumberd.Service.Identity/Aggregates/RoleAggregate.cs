@@ -1,4 +1,7 @@
-﻿namespace MicroPlumberd.Services.Identity.Aggregates;
+﻿using System.Collections.Immutable;
+using MicroPlumberd.Services.Identity.Permissions;
+
+namespace MicroPlumberd.Services.Identity.Aggregates;
 
 /// <summary>
 /// Aggregate root managing role information in the identity system.
@@ -32,6 +35,12 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         /// Gets a value indicating whether this role has been deleted.
         /// </summary>
         public bool IsDeleted { get; init; }
+
+        /// <summary>The permissions granted one by one.</summary>
+        public ImmutableHashSet<PermissionId> Permissions { get; init; } = [];
+
+        /// <summary>The groups granted, per kind.</summary>
+        public ImmutableHashSet<GroupGrant> Groups { get; init; } = [];
     }
 
     // Event application methods
@@ -62,6 +71,18 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
     {
         return state with { IsDeleted = true };
     }
+
+    private static RoleState Given(RoleState state, PermissionGranted ev) =>
+        state with { Permissions = state.Permissions.Add(ev.Permission) };
+
+    private static RoleState Given(RoleState state, PermissionRevoked ev) =>
+        state with { Permissions = state.Permissions.Remove(ev.Permission) };
+
+    private static RoleState Given(RoleState state, GroupGranted ev) =>
+        state with { Groups = state.Groups.Add(new GroupGrant(ev.Group, ev.Kind)) };
+
+    private static RoleState Given(RoleState state, GroupRevoked ev) =>
+        state with { Groups = state.Groups.Remove(new GroupGrant(ev.Group, ev.Kind)) };
 
     /// <summary>
     /// Creates a new role aggregate with the specified name.
@@ -133,5 +154,34 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         AppendPendingChange(new RoleDeleted { });
     }
 
-}
+    /// <summary>Grants one permission.</summary>
+    public void Grant(PermissionId permission) => AppendPendingChange(new PermissionGranted { Permission = permission });
 
+    /// <summary>Grants every permission of <paramref name="kind"/> under <paramref name="group"/>, now and later.</summary>
+    public void Grant(PermissionGroupId group, PermissionKind kind) =>
+        AppendPendingChange(new GroupGranted { Group = group, Kind = kind });
+
+    /// <summary>Revokes a group grant.</summary>
+    public void Revoke(PermissionGroupId group, PermissionKind kind) =>
+        AppendPendingChange(new GroupRevoked { Group = group, Kind = kind });
+
+    /// <summary>
+    /// Revokes one permission. A granted group that holds it is replaced by grants of the other permissions of
+    /// the same kind under that group: there are no deny rules (README § "The roles list and the role-permissions page").
+    /// </summary>
+    public void Revoke(PermissionId permission, PermissionTreeDefined tree)
+    {
+        var groups = tree.GroupsAbove(permission);
+        foreach (var group in groups)
+        {
+            var kind = groups[^1].Permissions.First(p => p.Permission == permission).Kind;
+            if (!State.Groups.Contains(new GroupGrant(group.Group, kind)))
+                continue;
+            Revoke(group.Group, kind);
+            foreach (var other in group.PermissionsOf(kind))
+                if (other != permission && !State.Permissions.Contains(other))
+                    Grant(other);
+        }
+        AppendPendingChange(new PermissionRevoked { Permission = permission });
+    }
+}

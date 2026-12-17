@@ -1,0 +1,75 @@
+using FluentAssertions;
+using MicroPlumberd.Services.Identity;
+using MicroPlumberd.Services.Identity.Aggregates;
+using MicroPlumberd.Services.Identity.Permissions;
+
+namespace MicroPlumberd.Tests.Unit.Identity;
+
+/// <summary>The role's four grant events, and unticking one item inside a granted group.</summary>
+public class RoleGrantsTests
+{
+    private static readonly PermissionId Place = new("App.PlaceOrder");
+    private static readonly PermissionId Cancel = new("App.CancelOrder");
+    private static readonly PermissionId Orders = new("App.OrdersModel");
+    private static readonly PermissionId Refund = new("App.Refund");
+    private static readonly PermissionGroupId Sales = new("Sales");
+    private static readonly PermissionGroupId Returns = new("Sales.Returns");
+
+    // Sales: PlaceOrder (W), CancelOrder (W), OrdersModel (R); Sales.Returns: Refund (W)
+    private static readonly PermissionTreeDefined Tree = new()
+    {
+        Groups =
+        [
+            new PermissionGroupNode
+            {
+                Group = Sales,
+                Groups = [new PermissionGroupNode { Group = Returns, Groups = [], Permissions = [Write(Refund)] }],
+                Permissions = [Write(Place), Write(Cancel), new PermissionNode { Permission = Orders, Kind = PermissionKind.Read }]
+            }
+        ],
+        Permissions = []
+    };
+
+    [Fact]
+    public void GrantAndRevoke_ItemAndGroup_AppendTheFourEvents()
+    {
+        var role = NewRole();
+
+        role.Grant(Place);
+        role.Grant(Sales, PermissionKind.Read);
+        role.Revoke(Sales, PermissionKind.Read);
+        role.Revoke(Place, Tree);
+
+        role.PendingEvents.Skip(1).Should().Equal(
+            new PermissionGranted { Permission = Place },
+            new GroupGranted { Group = Sales, Kind = PermissionKind.Read },
+            new GroupRevoked { Group = Sales, Kind = PermissionKind.Read },
+            new PermissionRevoked { Permission = Place });
+    }
+
+    [Fact]
+    public void RevokeItem_InsideAGrantedGroup_ReplacesTheGroupByTheOtherItemsOfThatKind()
+    {
+        var role = NewRole();
+        role.Grant(Sales, PermissionKind.Write);
+        role.Grant(Sales, PermissionKind.Read);
+        var before = role.PendingEvents.Count;
+
+        role.Revoke(Place, Tree);
+
+        role.PendingEvents.Skip(before).Should().Equal(
+            new GroupRevoked { Group = Sales, Kind = PermissionKind.Write },
+            new PermissionGranted { Permission = Cancel },
+            new PermissionGranted { Permission = Refund },
+            new PermissionRevoked { Permission = Place });
+
+        // The Write grant of Sales is gone, so a second untick revokes only that item.
+        var afterFirst = role.PendingEvents.Count;
+        role.Revoke(Cancel, Tree);
+        role.PendingEvents.Skip(afterFirst).Should().Equal(new PermissionRevoked { Permission = Cancel });
+    }
+
+    private static RoleAggregate NewRole() => RoleAggregate.Create(RoleIdentifier.New(), "Accountant", "ACCOUNTANT");
+
+    private static PermissionNode Write(PermissionId id) => new() { Permission = id, Kind = PermissionKind.Write };
+}

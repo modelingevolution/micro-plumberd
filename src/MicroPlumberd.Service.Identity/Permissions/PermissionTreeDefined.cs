@@ -31,6 +31,15 @@ public sealed record PermissionTreeDefined
     /// <summary>True when both trees have the same groups, order and permissions.</summary>
     public bool IsSameTreeAs(PermissionTreeDefined other) =>
         JsonSerializer.Serialize(this) == JsonSerializer.Serialize(other);
+
+    /// <summary>The groups that hold <paramref name="permission"/>, outermost first; empty when it sits at the root.</summary>
+    public IReadOnlyList<PermissionGroupNode> GroupsAbove(PermissionId permission)
+    {
+        foreach (var group in Groups)
+            if (group.PathTo(permission) is { } path)
+                return path;
+        return [];
+    }
 }
 
 /// <summary>A group of the permission tree with its sub-groups and permissions, in file order.</summary>
@@ -44,6 +53,22 @@ public sealed record PermissionGroupNode
 
     /// <summary>The permissions placed in this group.</summary>
     public required IReadOnlyList<PermissionNode> Permissions { get; init; }
+
+    /// <summary>Every permission of <paramref name="kind"/> in this group and its sub-groups.</summary>
+    public IEnumerable<PermissionId> PermissionsOf(PermissionKind kind) =>
+        Permissions.Where(p => p.Kind == kind).Select(p => p.Permission)
+            .Concat(Groups.SelectMany(g => g.PermissionsOf(kind)));
+
+    /// <summary>This group and the sub-groups down to the one that holds <paramref name="permission"/>; null when none does.</summary>
+    internal IReadOnlyList<PermissionGroupNode>? PathTo(PermissionId permission)
+    {
+        if (Permissions.Any(p => p.Permission == permission))
+            return [this];
+        foreach (var group in Groups)
+            if (group.PathTo(permission) is { } path)
+                return [this, .. path];
+        return null;
+    }
 }
 
 /// <summary>A permission of the tree.</summary>

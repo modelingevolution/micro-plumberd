@@ -1,5 +1,7 @@
 @* A group row and, when expanded, its sub-groups and permissions. *@
 <Observable Source="Vm">
+@if (Vm.IsVisible)
+{
     <tr class="@(Vm.Depth == 0 ? "mud-background-gray" : null)" data-testid="permission-group-row" data-group="@Vm.Group">
         <td style="@($"padding-left:{Vm.Depth * 26}px")">
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
@@ -12,13 +14,13 @@
         <td class="mud-typography-align-center">
             @if (Vm.HasRead)
             {
-                <MudCheckBox T="bool" Value="false" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="group-read" />
+                <MudCheckBox T="bool?" TriState="true" Value="Vm.Read" ValueChanged="Vm.TickRead" Size="Size.Small" Dense="true" data-testid="group-read" />
             }
         </td>
         <td class="mud-typography-align-center">
             @if (Vm.HasWrite)
             {
-                <MudCheckBox T="bool" Value="false" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="group-write" />
+                <MudCheckBox T="bool?" TriState="true" Value="Vm.Write" ValueChanged="Vm.TickWrite" Size="Size.Small" Dense="true" data-testid="group-write" />
             }
         </td>
     </tr>
@@ -31,6 +33,7 @@
             <PermissionRow Vm="permission" />
         </ObservableForEach>
     }
+}
 </Observable>
 
 @code {
