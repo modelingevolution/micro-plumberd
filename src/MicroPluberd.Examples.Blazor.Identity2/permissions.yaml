@@ -5,6 +5,9 @@ groups:
     permissions:
       - MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.StartWorkflow
       - MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.CompleteWorkflow
+  - id: Jobs
+    permissions:
+      - MicroPlumberd.Services.Cron.JobDefinitionModel
   - id: Administration
     groups:
       - id: Administration.Users

@@ -1,3 +1,4 @@
+﻿using MicroPluberd.Examples.Blazor.Identity2.Components.Pages;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 
@@ -76,6 +77,9 @@ public class Program
         // and the role-permissions page (/roles/{Id}/permissions).
         builder.Services.AddPermissionTree(typeof(Program).Assembly)
             .AddRolePermissionsPage();
+
+        // The jobs page's view-models; transient, so the access they read is the user's at each page open.
+        builder.Services.AddTransient<JobsVm>().AddTransient<JobsPanelVm>();
 
         // Declare the identity state that must exist. The seed runs once the identity read models are live,
         // converges the store to this declaration, and never stops the host.

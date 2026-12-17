@@ -1,16 +1,21 @@
 ﻿@page "/jobs"
 @using MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic
-@using MicroPlumberd
+@using ModelingEvolution.Observable.Blazor
+@using MicroPlumberd.Services.Identity.Blazor.ViewModels
 @using MicroPlumberd.Services.Cron
 @using MicroPlumberd.Services.Cron.Ui
 @inject IJobService srv
-@inject ICommandBus Bus
+@inject JobsVm Vm
 <PageTitle>Jobs</PageTitle>
 
-<JobsTable/>
+<AccessView Source="Vm.Jobs">
+    <JobsTable/>
+</AccessView>
 
 <MudButton Color="Color.Primary" Variant="Variant.Filled" @onclick="AddTestJob">Add test job</MudButton>
-<MudButton Color="Color.Primary" Variant="Variant.Filled" @onclick="StartWorkflow" data-testid="start-workflow">Start workflow</MudButton>
+<Observable Source="Vm.Start">
+    <MudButton Color="Color.Primary" Variant="Variant.Filled" data-testid="start-workflow" @attributes="Vm.Start.Bind(Vm.StartWorkflow)">Start workflow</MudButton>
+</Observable>
 
 @code {
     private async Task AddTestJob()
@@ -21,7 +26,4 @@
             .Enable()
             .Create();
     }
-
-    // Sends the command as the signed-in user, so the permission check applies (epic 169, happy path 3).
-    private Task StartWorkflow() => Bus.SendAsync(Guid.NewGuid(), new StartWorkflow { Name = "Fun" });
 }
