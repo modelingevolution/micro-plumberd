@@ -80,6 +80,7 @@ public class Program
         // converges the store to this declaration, and never stops the host.
         builder.Services.AddIdentitySeed(seed => seed
             .Role("Administrator")
+            .GrantAllGroups("Administrator")
             .User(builder.Configuration["Identity:AdminEmail"] ?? "admin@localhost", u => u
                 .WithUserName(builder.Configuration["Identity:AdminUserName"] ?? "admin")
                 .WithPassword(builder.Configuration["Identity:AdminPassword"] ?? "Admin123!")

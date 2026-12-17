@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using MicroPlumberd.Services.Identity.Aggregates;
+using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -193,13 +195,30 @@ public class IdentityInitializerService : BackgroundService
         _state = _state with { Description = "cancelled (host stopping)" };
     }
 
-    private static Task RunStepAsync(IIdentitySeedContext ctx, IdentitySeedStep step, CancellationToken ct) => step switch
+    private Task RunStepAsync(IIdentitySeedContext ctx, IdentitySeedStep step, CancellationToken ct) => step switch
     {
         RoleStep r => ctx.EnsureRoleAsync(r.Name, ct),
         UserStep u => RunUserStepAsync(ctx, u, ct),
+        GrantAllGroupsStep g => GrantAllGroupsAsync(ctx, g),
         CustomStep c => c.Action(ctx, ct),
         _ => throw new NotSupportedException($"Unknown seed step '{step.GetType().Name}'.")
     };
+
+    private async Task GrantAllGroupsAsync(IIdentitySeedContext ctx, GrantAllGroupsStep step)
+    {
+        var role = await ctx.RoleManager.FindByNameAsync(step.Role);
+        var plumber = _sp.GetRequiredService<IPlumberInstance>();
+        var aggregate = await plumber.Get<RoleAggregate>(RoleIdentifier.Parse(role!.Id));
+        using (var yaml = _sp.GetRequiredService<PermissionTreeSource>().OpenPermissionsYaml())
+            foreach (var group in PermissionTreeBuilder.Build([], [], yaml).Groups)
+            {
+                aggregate.EnsureGranted(group.Group, PermissionKind.Read);
+                aggregate.EnsureGranted(group.Group, PermissionKind.Write);
+            }
+
+        if (aggregate.PendingEvents.Count > 0)
+            await plumber.SaveChanges(aggregate);
+    }
 
     private static async Task RunUserStepAsync(IIdentitySeedContext ctx, UserStep step, CancellationToken ct)
     {

@@ -10,6 +10,18 @@ groups:
       - id: Administration.Users
         permissions:
           - MicroPlumberd.Services.Identity.ReadModels.UsersModel
+          - MicroPlumberd.Services.Identity.ReadModels.UserProfileModel
+          - MicroPlumberd.Services.Identity.ReadModels.UserAuthorizationModel
+          - MicroPlumberd.Services.Identity.ReadModels.AuthenticationModel
+          - MicroPlumberd.Services.Identity.ReadModels.ExternalLoginModel
+          - MicroPlumberd.Services.Identity.ReadModels.TokenModel
       - id: Administration.Roles
         permissions:
           - MicroPlumberd.Services.Identity.ReadModels.RolesModel
+          - MicroPlumberd.Services.Identity.Permissions.GrantPermission
+          - MicroPlumberd.Services.Identity.Permissions.RevokePermission
+          - MicroPlumberd.Services.Identity.Permissions.GrantGroup
+          - MicroPlumberd.Services.Identity.Permissions.RevokeGroup
+          - MicroPlumberd.Services.Identity.Permissions.RoleGrantsModel
+          - MicroPlumberd.Services.Identity.Permissions.PermissionTreeModel
+          - MicroPlumberd.Services.Identity.Permissions.EffectivePermissionsModel

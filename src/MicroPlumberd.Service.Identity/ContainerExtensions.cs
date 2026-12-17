@@ -68,7 +68,8 @@ namespace MicroPlumberd.Services.Identity
         /// handlers (Write) and event handlers (Read) and the <c>permissions.yaml</c> embedded in
         /// <paramref name="appAssembly"/>, and appended to the stream <c>PermissionTree-{assembly name}</c> if it changed.
         /// Names come from the app's <c>Permissions.resx</c>. The grants of roles are stored by
-        /// <see cref="RoleGrantsCommandHandler"/> and read from <see cref="RoleGrantsModel"/>.
+        /// <see cref="RoleGrantsCommandHandler"/> and read from <see cref="RoleGrantsModel"/>. Every command handler then
+        /// refuses a command whose sender's roles lack its permission (<see cref="EffectivePermissionsModel"/>).
         /// </summary>
         /// <param name="services">The service collection to add services to.</param>
         /// <param name="appAssembly">The app's assembly, holding <c>permissions.yaml</c> and <c>Permissions.resx</c>.</param>
@@ -82,6 +83,8 @@ namespace MicroPlumberd.Services.Identity
             services.AddHostedService<PermissionTreeWriter>();
             services.AddScopedCommandHandler<RoleGrantsCommandHandler>();
             services.AddSingletonEventHandler<RoleGrantsModel>();
+            services.AddSingletonEventHandler<EffectivePermissionsModel>();
+            services.AddSingleton<ICommandHandlerCheck, CommandPermissionCheck>();
             return services;
         }
 

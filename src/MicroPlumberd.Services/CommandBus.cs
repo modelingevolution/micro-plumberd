@@ -189,7 +189,7 @@ internal class CommandBus : ICommandBus, IEventHandler
             }
             else if (executionResults.ErrorData != null)
                 throw FaultException.Create(executionResults.ErrorMessage, executionResults.ErrorData, (int)executionResults.ErrorCode);
-            throw new FaultException(executionResults.ErrorMessage);
+            throw new FaultException(executionResults.ErrorMessage) { Code = (int)executionResults.ErrorCode };
         }
     }
 

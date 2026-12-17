@@ -153,6 +153,13 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
     public void Grant(PermissionGroupId group, PermissionKind kind) =>
         AppendPendingChange(new GroupGranted { Group = group, Kind = kind });
 
+    /// <summary>Grants the group unless the role already holds that group grant (the Administrator seed grant).</summary>
+    public void EnsureGranted(PermissionGroupId group, PermissionKind kind)
+    {
+        if (!State.Groups.Contains(new GroupGrant(group, kind)))
+            Grant(group, kind);
+    }
+
     /// <summary>Revokes a group grant.</summary>
     public void Revoke(PermissionGroupId group, PermissionKind kind) =>
         AppendPendingChange(new GroupRevoked { Group = group, Kind = kind });

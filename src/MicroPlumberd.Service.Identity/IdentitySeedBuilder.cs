@@ -14,6 +14,9 @@ internal sealed record RoleStep(string Name) : IdentitySeedStep($"role '{Name}'"
 internal sealed record UserStep(string Email, string UserName, string? Password, IReadOnlyList<string> Roles)
     : IdentitySeedStep($"user '{Email}'");
 
+/// <summary>Ensures a role holds every top-level group of the app's permission tree, Read and Write.</summary>
+internal sealed record GrantAllGroupsStep(string Role) : IdentitySeedStep($"all permission groups of role '{Role}'");
+
 /// <summary>Runs a consumer supplied step under the same readiness, retry and health rules.</summary>
 internal sealed record CustomStep(Func<IIdentitySeedContext, CancellationToken, Task> Action, string Label)
     : IdentitySeedStep(Label);
@@ -86,6 +89,20 @@ public sealed class IdentitySeedBuilder
     {
         ArgumentNullException.ThrowIfNull(step);
         _steps.Add(new CustomStep(step, label ?? $"custom step #{_steps.Count(x => x is CustomStep) + 1}"));
+        return this;
+    }
+
+    /// <summary>
+    /// Declares that the role holds every top-level group of the app's <c>permissions.yaml</c>, Read and Write, so
+    /// every permission placed in a group, now or later (epic 169 README, default 2: the Administrator role).
+    /// A grant the role already holds is not appended again. Needs <c>AddPermissionTree</c>.
+    /// </summary>
+    /// <param name="role">The role's name; declare the role itself with <see cref="Role"/>.</param>
+    /// <returns>The builder, for chaining.</returns>
+    public IdentitySeedBuilder GrantAllGroups(string role)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(role);
+        _steps.Add(new GrantAllGroupsStep(role));
         return this;
     }
 

@@ -356,6 +356,19 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
             var evtName = $"{cmdName}Failed";
             await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
         }
+        catch (FaultException ex) when (ex.GetFaultData() is null)
+        {
+            // a fault with a code and no data (the permission check's 403)
+            var evt = new CommandFailed()
+            {
+                CommandId = cmdId,
+                Duration = sw.Elapsed,
+                Message = ex.Message,
+                Code = (HttpStatusCode)ex.Code
+            };
+            var evtName = $"{cmdName}Failed";
+            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
+        }
         catch (FaultException ex)
         {
             var faultData = ex.GetFaultData();
