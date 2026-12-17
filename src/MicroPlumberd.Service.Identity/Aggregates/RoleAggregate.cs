@@ -50,7 +50,6 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         {
             Name = ev.Name,
             NormalizedName = ev.NormalizedName,
-            
             IsDeleted = false
         };
     }
@@ -60,12 +59,9 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         return state with
         {
             Name = ev.Name,
-            NormalizedName = ev.NormalizedName,
-            
+            NormalizedName = ev.NormalizedName
         };
     }
-
-   
 
     private static RoleState Given(RoleState state, RoleDeleted ev)
     {
@@ -104,8 +100,7 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         aggregate.AppendPendingChange(new RoleCreated
         {
             Name = name,
-            NormalizedName = normalizedName,
-            
+            NormalizedName = normalizedName
         });
 
         return aggregate;
@@ -134,14 +129,11 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
 
             AppendPendingChange(new RoleNameChanged
             {
-                
                 Name = name,
                 NormalizedName = normalizedName
             });
         }
     }
-
-
 
     /// <summary>
     /// Marks the role as deleted.
