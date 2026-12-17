@@ -5,20 +5,25 @@ using MicroPlumberd.Services.Identity.Roles;
 namespace MicroPlumberd.Services.Identity.Blazor.Components.Roles;
 
 /// <summary>The Add Role dialog: the name typed and the command that adds the role under an id minted when the dialog opens.</summary>
-public sealed class AddRoleVm(ICommandBus bus, IPermissionContext permissions) : RoleDialogVm
+public sealed class AddRoleVm : RoleDialogVm
 {
     private string _name = string.Empty;
+
+    /// <summary>Creates the closed dialog.</summary>
+    public AddRoleVm(ICommandBus bus, IPermissionContext permissions) : base(bus, permissions) =>
+        Create = this.Create<CreateRole, RoleRefused>();
 
     /// <summary>The name typed.</summary>
     public string Name { get => _name; set => Set(ref _name, value); }
 
-    /// <summary>Adds the role; holds Identity's refusal or the missing name.</summary>
-    public UiCommand<CreateRole, RoleRefused> Create { get; private set; } = Commands(bus, permissions, RoleIdentifier.New());
+    /// <summary>Adds the role; holds the refusal or the missing name.</summary>
+    public UiCommand<CreateRole, RoleRefused> Create { get; private set; }
 
     /// <summary>Opens the dialog empty, for a new role id (kept for every retry of this dialog).</summary>
     public void Open()
     {
-        Create = Commands(bus, permissions, RoleIdentifier.New());
+        Role = RoleIdentifier.New();
+        Create = this.Create<CreateRole, RoleRefused>();
         _name = string.Empty;
         Asking = true;
         Raise();
@@ -29,7 +34,4 @@ public sealed class AddRoleVm(ICommandBus bus, IPermissionContext permissions) :
     {
         if (await Create.ExecuteAsync(new CreateRole { Name = Name })) Asking = false;
     }
-
-    private static UiCommand<CreateRole, RoleRefused> Commands(ICommandBus bus, IPermissionContext permissions, RoleIdentifier role) =>
-        new RecipientCommandInvoker(bus, permissions, role).Create<CreateRole, RoleRefused>();
 }

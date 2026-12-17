@@ -5,19 +5,23 @@ using MicroPlumberd.Services.Identity.Roles;
 namespace MicroPlumberd.Services.Identity.Blazor.Components.Roles;
 
 /// <summary>The Delete Role dialog: the role it asks about and the command that deletes it.</summary>
-public sealed class DeleteRoleVm(ICommandBus bus, IPermissionContext permissions) : RoleDialogVm
+public sealed class DeleteRoleVm : RoleDialogVm
 {
+    /// <summary>Creates the closed dialog.</summary>
+    public DeleteRoleVm(ICommandBus bus, IPermissionContext permissions) : base(bus, permissions) =>
+        Delete = this.Create<DeleteRole, RoleRefused>();
+
     /// <summary>The name of the role asked about.</summary>
     public string RoleName { get; private set; } = string.Empty;
 
     /// <summary>Deletes the role the dialog was opened for.</summary>
-    public UiCommand<DeleteRole, RoleRefused> Delete { get; private set; } =
-        new RecipientCommandInvoker(bus, permissions, RoleIdentifier.New()).Create<DeleteRole, RoleRefused>();
+    public UiCommand<DeleteRole, RoleRefused> Delete { get; private set; }
 
     /// <summary>Opens the dialog for <paramref name="role"/>.</summary>
     public void Open(Role role)
     {
-        Delete = new RecipientCommandInvoker(bus, permissions, RoleIdentifier.Parse(role.Id)).Create<DeleteRole, RoleRefused>();
+        Role = RoleIdentifier.Parse(role.Id);
+        Delete = this.Create<DeleteRole, RoleRefused>();
         RoleName = role.Name ?? string.Empty;
         Asking = true;
         Raise();

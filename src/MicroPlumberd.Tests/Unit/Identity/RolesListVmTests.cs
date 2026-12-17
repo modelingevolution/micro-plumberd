@@ -10,6 +10,7 @@ using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
 using MicroPlumberd.Services.Identity.Roles;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using MudBlazor.Services;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -67,12 +68,12 @@ public class RolesListVmTests : IDisposable
         _list.Add.Open();
         _list.Add.Name = "Clerk";
         _bus.SendAsync(Arg.Any<object>(), Arg.Any<CreateRole>(), Arg.Any<TimeSpan?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromException(new FaultException<RoleRefused>(new RoleRefused("Role name 'Clerk' is already taken."), 409)), Task.CompletedTask);
+            .Returns(Task.FromException(new FaultException<RoleRefused>(new RoleRefused(["DuplicateRoleName"], "Clerk"), 409)), Task.CompletedTask);
 
         await _list.Add.Confirm();
 
         _list.Add.Asking.Should().BeTrue();
-        _list.Add.Create.Fault!.Reason.Should().Be("Role name 'Clerk' is already taken.");
+        _list.Add.Create.Fault!.Codes.Should().Equal("DuplicateRoleName");
 
         _list.Add.Name = "Driver";
         await _list.Add.Confirm();
@@ -109,6 +110,7 @@ public class RolesListVmTests : IDisposable
         using var ctx = new TestContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddMudServices();
+        ctx.Services.AddLocalization();
         var view = ctx.Render(b =>
         {
             b.OpenComponent<MudBlazor.MudPopoverProvider>(0);
@@ -128,6 +130,15 @@ public class RolesListVmTests : IDisposable
 
         view.InvokeAsync(() => Fold(_roles, $"Role-{_clerk}", new RoleDeleted())).GetAwaiter().GetResult();
         view.WaitForAssertion(() => view.Markup.Should().Contain("No roles found."));
+    }
+
+    [Fact]
+    public void ARefusal_IsShownInTheWordsOfItsCode_WithTheRoleName_AndACodeWithoutWordsAsTheCode()
+    {
+        var texts = _services.GetRequiredService<IStringLocalizer<RoleRefusals>>();
+
+        RoleRefusals.Of(texts, new RoleRefused(["DuplicateRoleName"], "Clerk")).Should().Be("Role name 'Clerk' is already taken.");
+        RoleRefusals.Of(texts, new RoleRefused(["RoleNotFound"], "ro-1")).Should().Be("RoleNotFound");
     }
 
     private static void Fold(object model, string stream, object ev) =>

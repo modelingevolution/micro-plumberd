@@ -1,4 +1,6 @@
 @using ModelingEvolution.Observable.Blazor
+@using Microsoft.Extensions.Localization
+@inject IStringLocalizer<RoleRefusals> Refusals
 
 <Observable Source="Vm">
     <MudDialog @bind-Visible="Vm.Asking">
@@ -7,7 +9,7 @@
             <Observable Source="Vm.Create" Context="create">
                 <MudStack Spacing="3">
                     <MudTextField @bind-Value="Vm.Name" Label="Role Name" Required="true" Variant="Variant.Outlined" />
-                    @if ((create.Fault?.Reason ?? create.Invalid?.ErrorMessage) is { } error)
+                    @if ((create.Fault is { } refused ? RoleRefusals.Of(Refusals, refused) : create.Invalid?.ErrorMessage) is { } error)
                     {
                         <MudAlert Severity="Severity.Error">@error</MudAlert>
                     }

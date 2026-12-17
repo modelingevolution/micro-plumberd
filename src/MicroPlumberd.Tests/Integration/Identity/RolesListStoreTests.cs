@@ -65,7 +65,7 @@ public class RolesListStoreTests(EventStoreServer eventStore) : IClassFixture<Ev
         list.Add.Name = "Clerk";
         await list.Add.Confirm();
         list.Add.Asking.Should().BeTrue();
-        list.Add.Create.Fault!.Reason.Should().Contain("Clerk");
+        list.Add.Create.Fault.Should().BeEquivalentTo(new RoleRefused(["DuplicateRoleName"], "Clerk"));
 
         var clerk = list.Rows.Single(r => r.Name == "Clerk");
         clerk.Rename();

@@ -34,5 +34,8 @@ public record DeleteRole
     public Guid Id { get; init; } = Guid.NewGuid();
 }
 
-/// <summary>Why ASP.NET Core Identity refused a role change, in its own words (a taken name, a role that is gone).</summary>
-public record RoleRefused(string Reason);
+/// <summary>
+/// Why a role change was refused: the codes of ASP.NET Core Identity's errors (<c>DuplicateRoleName</c>, ...) or
+/// <c>RoleNotFound</c>, and the role's name as their parameter. The words come from resources at the door.
+/// </summary>
+public record RoleRefused(IReadOnlyList<string> Codes, string Role);
