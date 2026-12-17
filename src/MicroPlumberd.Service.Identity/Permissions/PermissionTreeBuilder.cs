@@ -11,13 +11,14 @@ public static class PermissionTreeBuilder
     /// <summary>
     /// Every command type is a Write permission, every read model type a Read permission. The file gives the
     /// groups, their order and which permission sits in which group; a discovered permission the file does not
-    /// place sits at the root.
+    /// place sits at the root. An event handler marked <see cref="NoPermissionAttribute"/> is no permission; an id the
+    /// file places that was not discovered is left out of its group.
     /// </summary>
     public static PermissionTreeDefined Build(IEnumerable<Type> commandTypes, IEnumerable<Type> readModelTypes,
         TextReader permissionsYaml)
     {
         var discovered = commandTypes.Select(t => new PermissionNode { Permission = PermissionId.Of(t), Kind = PermissionKind.Write })
-            .Concat(readModelTypes.Select(t => new PermissionNode { Permission = PermissionId.Of(t), Kind = PermissionKind.Read }))
+            .Concat(readModelTypes.Where(IsPermission).Select(t => new PermissionNode { Permission = PermissionId.Of(t), Kind = PermissionKind.Read }))
             .ToList();
         var byId = discovered.ToDictionary(x => x.Permission);
         var placed = new HashSet<PermissionId>();
@@ -45,6 +46,9 @@ public static class PermissionTreeBuilder
             Permissions = discovered.Where(x => !placed.Contains(x.Permission)).ToList()
         };
     }
+
+    /// <summary>An event handler is a permission unless it is marked <see cref="NoPermissionAttribute"/> (a processor, a saga).</summary>
+    private static bool IsPermission(Type handler) => !handler.IsDefined(typeof(NoPermissionAttribute), inherit: true);
 
     private sealed class PermissionsFile
     {
