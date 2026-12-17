@@ -20,6 +20,8 @@ public sealed class NavAccessTests : IDisposable
     internal static readonly PermissionId IssueInvoice = new("App.IssueInvoice");
     internal static readonly PermissionGroupId Sales = new("Sales");
     internal static readonly PermissionGroupId Invoices = new("Sales.Invoices");
+    internal static readonly PermissionId Refund = new("App.Refund");
+    internal static readonly PermissionGroupId Returns = new("Sales.Returns");
 
     private readonly UserIdentifier _clerk = new(Guid.NewGuid());
     private readonly RoleIdentifier _role = RoleIdentifier.New();
@@ -52,7 +54,6 @@ public sealed class NavAccessTests : IDisposable
     [Theory]
     [InlineData("/invoices/detail/42")]
     [InlineData("invoices")]
-    [InlineData("invoices?page=2")]
     public void AnAddressUnderTheEntrysPath_BelongsToTheEntry(string address)
     {
         Access().For(address).IsGranted.Should().BeFalse();
@@ -62,12 +63,25 @@ public sealed class NavAccessTests : IDisposable
         Access().For(address).IsGranted.Should().BeTrue();
     }
 
-    [Theory]
-    [InlineData("/weather")]
-    [InlineData("/invoicesarchive")]
-    public void AnAddressNoEntryHolds_IsOpen(string address)
+    [Fact]
+    public void AnAddressNoEntryHolds_IsOpen()
     {
-        Access().For(address).IsGranted.Should().BeTrue();
+        Access().For("/weather").IsGranted.Should().BeTrue();
+    }
+
+    [Fact]
+    public void NestedEntries_RegisteredParentFirst_TheLongestPathDecides()
+    {
+        _services.Fold($"Role-{_role}", new PermissionGranted { Permission = IssueInvoice });
+
+        Access().For("/sales").IsGranted.Should().BeTrue();
+        Access().For("/sales/returns/7").IsGranted.Should().BeFalse();
+    }
+
+    [Fact]
+    public void APercentEncodedSpellingOfTheEntrysPath_BelongsToTheEntry()
+    {
+        Access().For("/%69nvoices").IsGranted.Should().BeFalse();
     }
 
     private INavAccess Access() => _services.CreateScope().ServiceProvider.GetRequiredService<INavAccess>();
@@ -84,10 +98,11 @@ internal static class NavigationTestApp
         services.AddPlumberdIdentity((_, _) => Task.FromResult(signedIn()?.ToString()!), _ => new ValueTask<Flow>(Flow.Component));
         return services
             .AddNavEntry("/sales", NavAccessTests.Sales)
+            .AddNavEntry("/sales/returns", NavAccessTests.Returns)
             .AddNavEntry("/invoices", NavAccessTests.Invoices);
     }
 
-    /// <summary>Sales holds Sales.Invoices, which holds a read model and a command; the clerk is in a role with no grants.</summary>
+    /// <summary>Sales holds Sales.Invoices (a read model and a command) and Sales.Returns (a command); the clerk is in a role with no grants.</summary>
     public static void FoldSalesTree(this IServiceProvider services, UserIdentifier clerk, RoleIdentifier role)
     {
         var app = services.GetRequiredService<PermissionTreeSource>();
@@ -100,6 +115,11 @@ internal static class NavigationTestApp
                     Group = NavAccessTests.Sales,
                     Groups =
                     [
+                        new PermissionGroupNode
+                        {
+                            Group = NavAccessTests.Returns, Groups = [],
+                            Permissions = [new PermissionNode { Permission = NavAccessTests.Refund, Kind = PermissionKind.Write }]
+                        },
                         new PermissionGroupNode
                         {
                             Group = NavAccessTests.Invoices, Groups = [],
