@@ -31,7 +31,7 @@ public class RoleGrantsTests
     };
 
     [Fact]
-    public void GrantAndRevoke_ItemAndGroup_AppendTheFourEvents()
+    public void GrantAndRevoke_ItemAndGroup_AppendTheirEvents_AGroupRevokeCoveringEverythingOfItsKindUnderIt()
     {
         var role = NewRole();
 
@@ -40,11 +40,15 @@ public class RoleGrantsTests
         role.Revoke(Sales, PermissionKind.Read, Tree);
         role.Revoke(Place, Tree);
 
-        role.PendingEvents.Skip(1).Should().Equal(
+        role.PendingEvents.Skip(1).Should().BeEquivalentTo(new object[]
+        {
             new PermissionGranted { Permission = Place },
             new GroupGranted { Group = Sales, Kind = PermissionKind.Read },
             new GroupRevoked { Group = Sales, Kind = PermissionKind.Read },
-            new PermissionRevoked { Permission = Place });
+            new GroupRevoked { Group = Returns, Kind = PermissionKind.Read },
+            new PermissionRevoked { Permission = Orders },
+            new PermissionRevoked { Permission = Place }
+        }, o => o.RespectingRuntimeTypes());
     }
 
     [Fact]
@@ -82,6 +86,8 @@ public class RoleGrantsTests
 
         role.PendingEvents.Skip(before).Should().BeEquivalentTo(new object[]
         {
+            new GroupRevoked { Group = Sales, Kind = PermissionKind.Write },
+            new GroupRevoked { Group = Returns, Kind = PermissionKind.Write },
             new PermissionRevoked { Permission = Place },
             new PermissionRevoked { Permission = Cancel },
             new PermissionRevoked { Permission = Refund }
@@ -98,10 +104,14 @@ public class RoleGrantsTests
 
         role.Revoke(Returns, PermissionKind.Write, Tree);
 
-        role.PendingEvents.Skip(before).Should().Equal(
+        role.PendingEvents.Skip(before).Should().BeEquivalentTo(new object[]
+        {
             new GroupRevoked { Group = Sales, Kind = PermissionKind.Write },
             new PermissionGranted { Permission = Place },
-            new PermissionGranted { Permission = Cancel });
+            new PermissionGranted { Permission = Cancel },
+            new GroupRevoked { Group = Returns, Kind = PermissionKind.Write },
+            new PermissionRevoked { Permission = Refund }
+        }, o => o.RespectingRuntimeTypes());
     }
 
     private static RoleAggregate NewRole() => RoleAggregate.Create(RoleIdentifier.New(), "Accountant", "ACCOUNTANT");

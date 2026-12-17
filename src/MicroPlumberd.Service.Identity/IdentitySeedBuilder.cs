@@ -1,4 +1,4 @@
-namespace MicroPlumberd.Services.Identity;
+﻿namespace MicroPlumberd.Services.Identity;
 
 /// <summary>
 /// A single unit of the seed plan. Every step knows the human readable label used in
@@ -101,7 +101,6 @@ public sealed class IdentitySeedBuilder
     /// <returns>The builder, for chaining.</returns>
     public IdentitySeedBuilder GrantAllGroups(string role)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(role);
         _steps.Add(new GrantAllGroupsStep(role));
         return this;
     }
