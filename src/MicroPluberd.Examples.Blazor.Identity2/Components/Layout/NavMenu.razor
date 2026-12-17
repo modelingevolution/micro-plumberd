@@ -11,7 +11,7 @@
     <MudNavLink Href="auth" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Lock">Auth Required</MudNavLink>
     <AuthorizeView>
         <Authorized>
-            <AuthorizeView Roles="Admin" Context="adminContext">
+            <AuthorizeView Roles="Administrator" Context="adminContext">
                 <Authorized>
                     <MudNavLink Href="admin" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AdminPanelSettings">Admin</MudNavLink>
                 </Authorized>

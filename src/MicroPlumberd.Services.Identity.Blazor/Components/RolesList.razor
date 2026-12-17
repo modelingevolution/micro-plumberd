@@ -29,6 +29,8 @@
                     </MudChip>
                 </MudTd>
                 <MudTd DataLabel="Actions">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Href="@($"roles/{context.Id}/permissions")"
+                               data-testid="role-permissions">Permissions</MudButton>
                     <MudTooltip Text="Edit Role">
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Default"
                                        OnClick="() => ShowEditDialog(context)" />

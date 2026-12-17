@@ -12,6 +12,7 @@ using MicroPlumberd;
 using System.Security.Claims;
 using MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic;
 using MicroPlumberd.Services.Cron;
+using MicroPlumberd.Services.Identity.Blazor;
 
 namespace MicroPluberd.Examples.Blazor.Identity2;
 
@@ -56,7 +57,9 @@ public class Program
         builder.Services.AddPlumberd(connection, ConfigurePlumberd, true)
             .AddCron()
             .AddScopedCommandHandler<StartWorkflowHandler>()
-            .AddSingletonCommandHandler<CompleteWorkflowHandler>();
+            .AddSingletonCommandHandler<CompleteWorkflowHandler>()
+            .AddSingletonCommandHandler<OrderCommandHandler>()
+            .AddSingletonEventHandler<OrdersModel>();
 
         builder.Services.AddPlumberdIdentity(async (sp,flow) =>
         {
@@ -68,6 +71,11 @@ public class Program
 
             return null;
         });
+
+        // epic 169: the permission tree from this app's handlers, permissions.yaml and Permissions.resx,
+        // and the role-permissions page (/roles/{Id}/permissions).
+        builder.Services.AddPermissionTree(typeof(Program).Assembly)
+            .AddRolePermissionsPage();
 
         // Declare the identity state that must exist. The seed runs once the identity read models are live,
         // converges the store to this declaration, and never stops the host.

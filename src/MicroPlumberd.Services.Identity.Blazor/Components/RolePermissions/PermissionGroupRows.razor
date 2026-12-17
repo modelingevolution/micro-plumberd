@@ -1,0 +1,38 @@
+@* A group row and, when expanded, its sub-groups and permissions. *@
+<Observable Source="Vm">
+    <tr data-testid="permission-group-row" data-group="@Vm.Group">
+        <td style="@($"padding-left:{Vm.Depth * 26}px")">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                <MudIconButton Size="Size.Small" Icon="@(Vm.IsExpanded ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)"
+                               aria-label="@(Vm.IsExpanded ? "Collapse" : "Expand")" data-testid="permission-group-toggle"
+                               OnClick="Vm.Toggle" />
+                <MudText Typo="Typo.body2" Class="@(Vm.Depth == 0 ? "font-weight-bold" : "font-weight-medium")">@Vm.Name</MudText>
+            </MudStack>
+        </td>
+        <td class="mud-typography-align-center">
+            @if (Vm.HasRead)
+            {
+                <MudCheckBox T="bool" Value="false" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="group-read" />
+            }
+        </td>
+        <td class="mud-typography-align-center">
+            @if (Vm.HasWrite)
+            {
+                <MudCheckBox T="bool" Value="false" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="group-write" />
+            }
+        </td>
+    </tr>
+    @if (Vm.IsExpanded)
+    {
+        <ObservableForEach ItemSource="Vm.Groups" Context="group">
+            <PermissionGroupRows Vm="group" />
+        </ObservableForEach>
+        <ObservableForEach ItemSource="Vm.Permissions" Context="permission">
+            <PermissionRow Vm="permission" />
+        </ObservableForEach>
+    }
+</Observable>
+
+@code {
+    [Parameter, EditorRequired] public PermissionGroupRowVm Vm { get; set; } = default!;
+}

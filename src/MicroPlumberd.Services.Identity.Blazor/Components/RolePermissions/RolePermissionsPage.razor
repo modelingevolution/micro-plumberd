@@ -1,0 +1,38 @@
+@page "/roles/{Id}/permissions"
+@inject RolePermissionsVm Vm
+
+@* epic 169: the stored permission tree of the app for one role; mockups role-permissions-*.html *@
+<Observable Source="Vm">
+    <PageTitle>@Vm.RoleName · Permissions</PageTitle>
+    <MudStack Spacing="4">
+        <MudText Typo="Typo.h5" data-testid="role-permissions-title">@Vm.RoleName · Permissions</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Outlined="true" data-testid="permission-tree">
+            <colgroup>
+                <col />
+                <col style="width:120px" />
+                <col style="width:120px" />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>Permission</th>
+                    <th class="mud-typography-align-center">Read</th>
+                    <th class="mud-typography-align-center">Write</th>
+                </tr>
+            </thead>
+            <tbody>
+                <ObservableForEach ItemSource="Vm.Groups" Context="group">
+                    <PermissionGroupRows Vm="group" />
+                </ObservableForEach>
+                <ObservableForEach ItemSource="Vm.Permissions" Context="permission">
+                    <PermissionRow Vm="permission" />
+                </ObservableForEach>
+            </tbody>
+        </MudSimpleTable>
+    </MudStack>
+</Observable>
+
+@code {
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    protected override void OnParametersSet() => Vm.Open(RoleIdentifier.Parse(Id));
+}

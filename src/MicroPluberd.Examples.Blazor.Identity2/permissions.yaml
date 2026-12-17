@@ -1,0 +1,22 @@
+# The permission tree of the example app (epic 169): groups in display order, permission ids = full type names.
+# A command or read model not placed here sits at the root of the tree.
+groups:
+  - id: Sales
+    groups:
+      - id: Sales.Orders
+        permissions:
+          - MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.OrdersModel
+          - MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.PlaceOrder
+          - MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.CancelOrder
+  - id: Workflows
+    permissions:
+      - MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.StartWorkflow
+      - MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.CompleteWorkflow
+  - id: Administration
+    groups:
+      - id: Administration.Users
+        permissions:
+          - MicroPlumberd.Services.Identity.ReadModels.UsersModel
+      - id: Administration.Roles
+        permissions:
+          - MicroPlumberd.Services.Identity.ReadModels.RolesModel
