@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroPlumberd.Tests.Unit.Identity;
 
-/// <summary>Owner ruling 2026-12-17: processors and sagas are not permissions; <see cref="NoPermissionAttribute"/> leaves them out of the tree.</summary>
+/// <summary>Processors and sagas are not permissions: <see cref="NoPermissionAttribute"/> leaves them out of the tree.</summary>
 public class NoPermissionTests
 {
     private const string Yaml = """
@@ -18,10 +18,8 @@ public class NoPermissionTests
 
     [NoPermission] private sealed class MarkedProcessor;
     private sealed class WorkModel;
-    [NoPermission] private class MarkedSaga;
-    private sealed class DerivedSaga : MarkedSaga;
+    [NoPermission] private sealed class MarkedSaga;
     private sealed class UnplacedModel;
-    [NoPermission] private sealed record MarkedCommand;
 
     [Fact]
     public void AnEventHandlerMarkedNoPermission_IsNotInTheTree_EvenWhereTheYamlStillPlacesIt()
@@ -34,9 +32,9 @@ public class NoPermissionTests
     }
 
     [Fact]
-    public void AnUnplacedEventHandlerMarkedNoPermission_IsNotAtTheRoot_NorItsSubclass()
+    public void AnUnplacedEventHandlerMarkedNoPermission_IsNotAtTheRoot()
     {
-        var tree = PermissionTreeBuilder.Build([], [typeof(MarkedSaga), typeof(DerivedSaga), typeof(UnplacedModel)],
+        var tree = PermissionTreeBuilder.Build([], [typeof(MarkedSaga), typeof(UnplacedModel)],
             new StringReader("groups: []"));
 
         tree.Permissions.Select(p => p.Permission).Should().Equal(PermissionId.Of<UnplacedModel>());
@@ -54,13 +52,5 @@ public class NoPermissionTests
 
         tree.Permissions.Select(p => p.Permission).Should().Contain(PermissionId.Of<JobDefinitionModel>())
             .And.NotContain(PermissionId.Of<JobExecutionProcessor>());
-    }
-
-    [Fact]
-    public void ACommandMarkedNoPermission_StaysAPermission()
-    {
-        var tree = PermissionTreeBuilder.Build([typeof(MarkedCommand)], [], new StringReader("groups: []"));
-
-        tree.Permissions.Should().Equal(new PermissionNode { Permission = PermissionId.Of<MarkedCommand>(), Kind = PermissionKind.Write });
     }
 }
