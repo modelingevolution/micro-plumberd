@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 // MicroPlumberd.Services calls internals (TailAsync, TryCreateJoinProjectionBy): the two packages ship from one tag with
 // one version and must be moved together in an app.
 [assembly: InternalsVisibleTo("MicroPlumberd.Services")]
+[assembly: InternalsVisibleTo("MicroPlumberd.Services.Grpc.DirectConnect")]
 
 /// <summary>
 /// Extension methods for <see cref="KurrentDBClientSettings"/> to provide utility functionality.

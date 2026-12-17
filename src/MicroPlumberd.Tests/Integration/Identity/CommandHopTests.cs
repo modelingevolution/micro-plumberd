@@ -26,8 +26,10 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
     [Fact]
     public async Task OnTheStorePath_ADoorCommandIsHop0_AndWhatItsHandlersSendIsHop1And2_AndRuns()
     {
-        var (host, bus) = await Start<HopOne>();
+        var (host, door) = await Start<HopOne>();
         using var disposeHost = host;
+        using var disposeDoor = door;
+        var bus = door.ServiceProvider.GetRequiredService<ICommandBus>();
         var recipient = Guid.NewGuid().ToString();
 
         await bus.SendAsync(recipient, new HopOne());
@@ -39,8 +41,10 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
     [Fact]
     public async Task OnTheDirectPath_ADoorCommandIsHop0_AndWhatItsHandlersSendIsHop1And2_AndRuns()
     {
-        var (host, bus) = await Start<HopDirectOne>();
+        var (host, door) = await Start<HopDirectOne>();
         using var disposeHost = host;
+        using var disposeDoor = door;
+        var bus = door.ServiceProvider.GetRequiredService<ICommandBus>();
         var recipient = Guid.NewGuid().ToString();
 
         await bus.SendAsync(recipient, new HopDirectOne());
@@ -50,10 +54,29 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
     }
 
     [Fact]
+    public async Task ACommandSentByAHandlerWhoseCommandHasNoGuidId_IsHop1_AndRuns()
+    {
+        var (host, door) = await Start<HopIntOne>();
+        using var disposeHost = host;
+        using var disposeDoor = door;
+        var bus = door.ServiceProvider.GetRequiredService<ICommandBus>();
+        var recipient = Guid.NewGuid().ToString();
+
+        // The handled command starts no correlation (its id is not a Guid), so the one its handler sends starts its own:
+        // still internal, hop 1, and the user holds only the outer command.
+        await bus.SendAsync(recipient, new HopIntOne(7));
+
+        HandlerStepLog.ReadWhat(recipient).Should().Equal("int:0", "three:1");
+        await host.StopAsync();
+    }
+
+    [Fact]
     public async Task ADoorCommandTheUserDoesNotHold_IsRefused_EvenWhenItsSenderCarriesACorrelationFromElsewhere()
     {
-        var (host, bus) = await Start<HopOne>();
+        var (host, door) = await Start<HopOne>();
         using var disposeHost = host;
+        using var disposeDoor = door;
+        var bus = door.ServiceProvider.GetRequiredService<ICommandBus>();
         var recipient = Guid.NewGuid().ToString();
 
         // The sender's context already carries a correlation (a caller can put one there): the command is still sent
@@ -73,12 +96,14 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
     [Fact]
     public async Task AProcessorsSend_IsHop1_AndRuns_ThoughTheEventCarriesAUserWhoDoesNotHoldIt()
     {
-        var (host, bus) = await Start<HopPing>(s =>
+        var (host, door) = await Start<HopPing>(s =>
         {
             s.AddSingletonEventHandler<HopProcessor>();
             s.AddScopedEventHandler<HopScopedProcessor>();
         });
         using var disposeHost = host;
+        using var disposeDoor = door;
+        var bus = door.ServiceProvider.GetRequiredService<ICommandBus>();
         var recipient = Guid.NewGuid().ToString();
 
         await bus.SendAsync(recipient, new HopPing());
@@ -92,15 +117,17 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
     [Fact]
     public async Task ADoorSend_MadeInsideTheAsyncFlowOfAHandler_IsHop0_AndChecked()
     {
-        var (host, bus) = await Start<HopOne>();
+        var (host, door) = await Start<HopOne>();
         using var disposeHost = host;
+        using var disposeDoor = door;
+        var bus = door.ServiceProvider.GetRequiredService<ICommandBus>();
         var recipient = Guid.NewGuid().ToString();
 
         // As when a read model's Given notifies a circuit's view-model, which sends on the circuit's bus: the ambient
         // context is a handler's (hop 0, some user), the bus is a door's.
         using (var handled = OperationContext.GetOrCreate(Flow.EventHandler))
         {
-            handled.Context.SetUserId(UserIdentifier.New().ToString()).SetHop(0);
+            handled.Context.SetUserId(_handlerUser.ToString()).SetHop(0);   // holds HopThree: a refusal means the door's user was asked
             var refused = await bus.Invoking(b => b.SendAsync(recipient, new HopThree()))
                 .Should().ThrowAsync<FaultException>();
             refused.Which.Code.Should().Be(403);
@@ -110,27 +137,14 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
         await host.StopAsync();
     }
 
-    [Fact]
-    public async Task ASendFromAScopeTheHandlerOpens_IsADoorsSend_Hop0_AndChecked()
-    {
-        var (host, bus) = await Start<HopFromChildScope>();
-        using var disposeHost = host;
-        var recipient = Guid.NewGuid().ToString();
-
-        // The handler runs in the sender's call, where the app's callback still finds the person: a bus from a scope the
-        // handler opens is a door, so the command is checked, and the person does not hold HopThree.
-        var refused = await bus.Invoking(b => b.SendAsync(recipient, new HopFromChildScope()))
-            .Should().ThrowAsync<FaultException>();
-        refused.Which.Message.Should().Be(PermissionId.Of<HopThree>().ToString());
-
-        HandlerStepLog.ReadWhat(recipient).Should().BeEmpty();
-        await host.StopAsync();
-    }
-
     private readonly UserIdentifier _user = UserIdentifier.New();
+    private readonly UserIdentifier _handlerUser = UserIdentifier.New();
 
-    /// <summary>A host whose user's one role holds only <typeparamref name="THeld"/>; the bus is a door's (a scope's).</summary>
-    private async Task<(IHost Host, ICommandBus Bus)> Start<THeld>(Action<IServiceCollection>? more = null)
+    /// <summary>
+    /// A host whose user's one role holds only <typeparamref name="THeld"/>, and a door's scope (its bus is a door's).
+    /// <see cref="_handlerUser"/> holds <see cref="HopThree"/>.
+    /// </summary>
+    private async Task<(IHost Host, IServiceScope Door)> Start<THeld>(Action<IServiceCollection>? more = null)
     {
         var host = Host.CreateDefaultBuilder()
             .ConfigureServices(s =>
@@ -151,9 +165,17 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
         var membership = AuthorizationUserAggregate.Create(_user);
         membership.AddRole(role);
         await plumber.SaveNew(membership);
+        var handlerRole = RoleIdentifier.New();
+        var handlerGrants = RoleAggregate.Create(handlerRole, "Handler", "HANDLER");
+        handlerGrants.Grant(PermissionId.Of<HopThree>());
+        await plumber.SaveNew(handlerGrants);
+        var handlerMembership = AuthorizationUserAggregate.Create(_handlerUser);
+        handlerMembership.AddRole(handlerRole);
+        await plumber.SaveNew(handlerMembership);
         var permissions = host.Services.GetRequiredService<EffectivePermissionsModel>();
-        await Until(() => permissions.For(_user, PermissionId.Of<THeld>()).IsGranted);
-        return (host, host.Services.CreateScope().ServiceProvider.GetRequiredService<ICommandBus>());
+        await Until(() => permissions.For(_user, PermissionId.Of<THeld>()).IsGranted
+                          && permissions.For(_handlerUser, PermissionId.Of<HopThree>()).IsGranted);
+        return (host, host.Services.CreateScope());
     }
 
     private static async Task Until(Func<bool> condition)

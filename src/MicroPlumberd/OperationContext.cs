@@ -44,7 +44,7 @@ public static class StandardOperationContextExtensions
     /// Sets the hop of what this context is handling: 0 for a command sent from a door or for an event, the parent's
     /// hop + 1 for a command sent while another is handled. A send made in this context gets this hop + 1.
     /// </summary>
-    public static OperationContext SetHop(this OperationContext context, int hop)
+    internal static OperationContext SetHop(this OperationContext context, int hop)
     {
         context.SetValue(OperationContextProperty.Hop, hop);
         return context;

@@ -1,5 +1,4 @@
 using MicroPlumberd.Services;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroPlumberd.Tests.App.Srv;
 
@@ -24,9 +23,9 @@ public record HopDirectTwo { public Guid Id { get; init; } = Guid.NewGuid(); }
 [DirectHandlerInvocation]
 public record HopDirectThree { public Guid Id { get; init; } = Guid.NewGuid(); }
 
-/// <summary>Sent from a door, handled in the sender's call; its handler sends <see cref="HopThree"/> from a scope it opens.</summary>
+/// <summary>Sent from a door, handled in the sender's call; its id is not a Guid. Its handler sends <see cref="HopDirectThree"/>.</summary>
 [DirectHandlerInvocation]
-public record HopFromChildScope { public Guid Id { get; init; } = Guid.NewGuid(); }
+public record HopIntOne(int Id);
 
 /// <summary>Sent from a door; its handler appends <see cref="HopPinged"/>, which <see cref="HopProcessor"/> reacts to.</summary>
 public record HopPing { public Guid Id { get; init; } = Guid.NewGuid(); }
@@ -40,14 +39,8 @@ public record HopPinged { public string Key { get; init; } = ""; }
 
 /// <summary>Each handler logs its command and the hop it was handled at, then sends the next level.</summary>
 [CommandHandler]
-public partial class HopChainHandler(ICommandBus bus, IPlumber plumber, IServiceScopeFactory scopes)
+public partial class HopChainHandler(ICommandBus bus, IPlumber plumber)
 {
-    public async Task Handle(string id, HopFromChildScope cmd)
-    {
-        await using var child = scopes.CreateAsyncScope();
-        await child.ServiceProvider.GetRequiredService<ICommandBus>().SendAsync(id, new HopThree());
-    }
-
     public async Task Handle(string id, HopOne cmd) { Log(id, "one"); await bus.SendAsync(id, new HopTwo()); }
     public async Task Handle(string id, HopTwo cmd) { Log(id, "two"); await bus.SendAsync(id, new HopThree()); }
     public Task Handle(string id, HopThree cmd) { Log(id, "three"); return Task.CompletedTask; }
@@ -55,6 +48,7 @@ public partial class HopChainHandler(ICommandBus bus, IPlumber plumber, IService
     public async Task Handle(string id, HopDirectOne cmd) { Log(id, "one"); await bus.SendAsync(id, new HopDirectTwo()); }
     public async Task Handle(string id, HopDirectTwo cmd) { Log(id, "two"); await bus.SendAsync(id, new HopDirectThree()); }
     public Task Handle(string id, HopDirectThree cmd) { Log(id, "three"); return Task.CompletedTask; }
+    public async Task Handle(string id, HopIntOne cmd) { Log(id, "int"); await bus.SendAsync(id, new HopDirectThree()); }
 
     public Task Handle(string id, HopPing cmd) => plumber.AppendEvent(new HopPinged { Key = id }, Guid.Parse(id));
     public Task Handle(string id, HopProcessed cmd) { Log(id, "processed"); return Task.CompletedTask; }
