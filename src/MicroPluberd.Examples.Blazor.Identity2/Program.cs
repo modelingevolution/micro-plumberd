@@ -136,14 +136,11 @@ public class Program
 
         app.Run();
     }
-    private static void ConfigurePlumberd(IServiceProvider sp, IPlumberConfig x)
-    {
 
-    }
+    private static void ConfigurePlumberd(IServiceProvider sp, IPlumberConfig x) { }
 
     private static async Task<KurrentDBClientSettings> GetEventStoreSettings(IConfiguration config)
     {
-        
         var connectionString = config.GetValue<string>("EventStore");
         var conn = KurrentDBClientSettings.Create(connectionString!);
         await conn.WaitUntilReady(TimeSpan.FromSeconds(120));
