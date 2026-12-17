@@ -35,7 +35,7 @@
 
 
 	<ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.7" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
     <PackageReference Include="MudBlazor" Version="9.4.0" />
   </ItemGroup>
 
