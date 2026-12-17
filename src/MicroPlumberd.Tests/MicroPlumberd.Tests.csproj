@@ -29,6 +29,7 @@
     <AssemblyMetadata Include="StoreHolderDll" Value="$(MSBuildThisFileDirectory)../MicroPlumberd.Testing.StoreHolder/bin/$(Configuration)/net10.0/MicroPlumberd.Testing.StoreHolder.dll" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="bunit" Version="1.40.0" />
     <PackageReference Include="coverlet.collector" Version="10.0.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
