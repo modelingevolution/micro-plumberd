@@ -13,6 +13,7 @@ using System.Security.Claims;
 using MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic;
 using MicroPlumberd.Services.Cron;
 using MicroPlumberd.Services.Identity.Blazor;
+using MicroPlumberd.Services.Identity.Blazor.Components;
 
 namespace MicroPluberd.Examples.Blazor.Identity2;
 
@@ -109,7 +110,8 @@ public class Program
 
         app.MapStaticAssets();
         app.MapRazorComponents<App>()
-            .AddInteractiveServerRenderMode();
+            .AddInteractiveServerRenderMode()
+            .AddAdditionalAssemblies(typeof(RolesList).Assembly);
 
         app.MapHealthChecks("/health");
 
