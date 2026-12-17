@@ -1,18 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel.Design;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
+﻿using System.Reflection;
 using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
 using MicroPlumberd.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using static MicroPlumberd.Services.Identity.Aggregates.RoleAggregate;
 
 namespace MicroPlumberd.Services.Identity
 {
@@ -67,7 +59,6 @@ namespace MicroPlumberd.Services.Identity
             GetFlow ??= (sp) => new ValueTask<Flow>(Flow.Request);
             container.AddScoped<IUserAuthContext>(sp => new UserAuthContextFunc(GetCurrentUser,GetFlow,sp));
             container.Decorate<ICommandBus, CommandBusIdentityDecorator>();
-            // Register stores
             return container;
 
         }
