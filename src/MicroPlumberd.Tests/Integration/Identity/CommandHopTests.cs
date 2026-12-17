@@ -110,6 +110,23 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
         await host.StopAsync();
     }
 
+    [Fact]
+    public async Task ASendFromAScopeTheHandlerOpens_IsADoorsSend_Hop0_AndChecked()
+    {
+        var (host, bus) = await Start<HopFromChildScope>();
+        using var disposeHost = host;
+        var recipient = Guid.NewGuid().ToString();
+
+        // The handler runs in the sender's call, where the app's callback still finds the person: a bus from a scope the
+        // handler opens is a door, so the command is checked, and the person does not hold HopThree.
+        var refused = await bus.Invoking(b => b.SendAsync(recipient, new HopFromChildScope()))
+            .Should().ThrowAsync<FaultException>();
+        refused.Which.Message.Should().Be(PermissionId.Of<HopThree>().ToString());
+
+        HandlerStepLog.ReadWhat(recipient).Should().BeEmpty();
+        await host.StopAsync();
+    }
+
     private readonly UserIdentifier _user = UserIdentifier.New();
 
     /// <summary>A host whose user's one role holds only <typeparamref name="THeld"/>; the bus is a door's (a scope's).</summary>
