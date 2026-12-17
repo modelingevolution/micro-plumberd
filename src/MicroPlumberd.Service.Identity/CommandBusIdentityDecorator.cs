@@ -51,7 +51,7 @@ namespace MicroPlumberd.Services.Identity
         /// event is being handled is internal (hop = the handled one's + 1) and keeps the handled one's context.
         /// </summary>
         private async ValueTask<(Flow Flow, string? User)?> Door() =>
-            scope.IsHandler && OperationContext.Current is not null ? null : (await auth.GetCurrentFlow(), await auth.GetCurrentUserId());
+            scope.KeepsAmbientContext && OperationContext.Current is not null ? null : (await auth.GetCurrentFlow(), await auth.GetCurrentUserId());
 
         /// <summary>
         /// Enters the operation context in the sending method itself. Synchronous on purpose: a context set inside an

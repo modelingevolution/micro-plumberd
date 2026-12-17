@@ -3,8 +3,10 @@ namespace MicroPlumberd.Services.Identity.Permissions;
 /// <summary>
 /// Asks <see cref="EffectivePermissionsModel"/> for one user, read at each call. In a handler's scope
 /// (<see cref="HandlerScope"/>) that is the sender of what is handled: the operation context's user, which a nested
-/// command carries down from the original sender. Anywhere else (a circuit, a request) it is the user the app's
-/// <see cref="IUserAuthContext"/> names, also inside the async flow of a handler. No user holds nothing.
+/// command carries down from the original sender; in a scoped event handler, the user whose command caused the event.
+/// Anywhere else (a circuit, a request) it is the user the app's <see cref="IUserAuthContext"/> names, also inside the
+/// async flow of a handler. With no user it refuses. The handler's answer needs the scoped bus
+/// (<c>scopedCommandBus: true</c>); with a singleton bus every context asks the app's callback, as before.
 /// </summary>
 internal sealed class PermissionContext(EffectivePermissionsModel permissions, IUserAuthContext auth, HandlerScope scope) : IPermissionContext
 {

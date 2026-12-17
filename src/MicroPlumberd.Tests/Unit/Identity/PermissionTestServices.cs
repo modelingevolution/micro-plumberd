@@ -17,10 +17,11 @@ namespace MicroPlumberd.Tests.Unit.Identity;
 /// </summary>
 internal static class PermissionTestServices
 {
-    public static void AddTestApp(this IServiceCollection services, KurrentDBClientSettings settings, bool withFooModel = true)
+    public static void AddTestApp(this IServiceCollection services, KurrentDBClientSettings settings, bool withFooModel = true,
+        bool scopedCommandBus = true)   // the bus the products register (ERP, rocket-welder2)
     {
         services.AddLogging();
-        services.AddPlumberd(settings, scopedCommandBus: true);   // the bus the products register (ERP, rocket-welder2)
+        services.AddPlumberd(settings, scopedCommandBus: scopedCommandBus);
         services.AddScopedCommandHandler<BooCommandHandler>();
         if (withFooModel)
         {

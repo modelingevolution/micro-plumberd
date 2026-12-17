@@ -36,8 +36,8 @@ public class PermissionContextInHandlerTests(EventStoreServer eventStore) : ICla
         var holder = Guid.NewGuid().ToString();
         var other = Guid.NewGuid().ToString();
 
-        await Door(host, _holder).SendAsync(holder, new ProbeOuter());
-        await Door(host, _other).SendAsync(other, new ProbeOuter());
+        await Send(host, _holder, holder, new ProbeOuter());
+        await Send(host, _other, other, new ProbeOuter());
 
         HandlerStepLog.ReadWhat(holder).Should().Equal("outer:True", "inner:True");
         HandlerStepLog.ReadWhat(other).Should().Equal("outer:False", "inner:False");
@@ -51,45 +51,65 @@ public class PermissionContextInHandlerTests(EventStoreServer eventStore) : ICla
         var holder = Guid.NewGuid().ToString();
         var other = Guid.NewGuid().ToString();
 
-        await Door(host, _holder).SendAsync(holder, new ProbeDirect());
-        await Door(host, _other).SendAsync(other, new ProbeDirect());
+        await Send(host, _holder, holder, new ProbeDirect());
+        await Send(host, _other, other, new ProbeDirect());
 
         HandlerStepLog.ReadWhat(holder).Should().Equal("direct:True");
         HandlerStepLog.ReadWhat(other).Should().Equal("direct:False");
         await host.StopAsync();
     }
 
-    [Fact]
-    public async Task ADoorsContext_AnswersForTheDoorsUser_EvenInsideTheAsyncFlowOfAHandler()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADoorsContext_AnswersForTheDoorsUser_EvenInsideTheAsyncFlowOfAHandler(bool doorUserHoldsIt)
     {
         using var host = await Start();
-        using var scope = host.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<DoorUser>().Id = _other.ToString();
-        var permissions = scope.ServiceProvider.GetRequiredService<IPermissionContext>();
-
-        // As when a read model's Given notifies a circuit's view-model: the ambient context is a handler's, with a user
-        // who holds the permission; the view-model's context is the circuit's.
-        using var handled = OperationContext.GetOrCreate(Flow.EventHandler);
-        handled.Context.SetUserId(_holder.ToString()).SetHop(0);
-
-        permissions.IsAccessible<ApproveProbe>().IsGranted.Should().BeFalse();
+        AnswersForTheDoorsUser(host, doorUserHoldsIt);
         await host.StopAsync();
     }
 
-    private static ICommandBus Door(IHost host, UserIdentifier user)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithASingletonBus_ADoorsContext_AnswersForTheDoorsUser_EvenInsideTheAsyncFlowOfAHandler(bool doorUserHoldsIt)
     {
-        var scope = host.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<DoorUser>().Id = user.ToString();
-        return scope.ServiceProvider.GetRequiredService<ICommandBus>();
+        using var host = await Start(scopedCommandBus: false);
+        AnswersForTheDoorsUser(host, doorUserHoldsIt);
+        await host.StopAsync();
+    }
+
+    /// <summary>
+    /// As when a read model's Given notifies a circuit's view-model: the ambient context is a handler's, the view-model's
+    /// context is the circuit's. One of the two users holds the permission; the answer is the door user's.
+    /// </summary>
+    private void AnswersForTheDoorsUser(IHost host, bool doorUserHoldsIt)
+    {
+        using var scope = host.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<DoorUser>().Id = (doorUserHoldsIt ? _holder : _other).ToString();
+        var permissions = scope.ServiceProvider.GetRequiredService<IPermissionContext>();
+
+        using var handled = OperationContext.GetOrCreate(Flow.EventHandler);
+        handled.Context.SetUserId((doorUserHoldsIt ? _other : _holder).ToString()).SetHop(0);
+
+        permissions.IsAccessible<ApproveProbe>().IsGranted.Should().Be(doorUserHoldsIt);
+    }
+
+    /// <summary>Sends from a door whose signed-in user is <paramref name="user"/>.</summary>
+    private static async Task Send(IHost host, UserIdentifier user, string recipient, object command)
+    {
+        await using var door = host.Services.CreateAsyncScope();
+        door.ServiceProvider.GetRequiredService<DoorUser>().Id = user.ToString();
+        await door.ServiceProvider.GetRequiredService<ICommandBus>().SendAsync(recipient, command);
     }
 
     /// <summary>Both users may send the probes; only the holder holds <see cref="ApproveProbe"/>.</summary>
-    private async Task<IHost> Start()
+    private async Task<IHost> Start(bool scopedCommandBus = true)
     {
         var host = Host.CreateDefaultBuilder()
             .ConfigureServices(s =>
             {
-                s.AddTestApp(eventStore.GetEventStoreSettings());
+                s.AddTestApp(eventStore.GetEventStoreSettings(), scopedCommandBus: scopedCommandBus);
                 s.AddScopedCommandHandler<PermissionProbeHandler>();
                 s.AddScoped<DoorUser>();
                 s.AddPlumberdIdentity((sp, _) => Task.FromResult(sp.GetRequiredService<DoorUser>().Id!));
