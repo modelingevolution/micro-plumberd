@@ -29,13 +29,19 @@ public class PermissionCheckStoreTests(EventStoreServer eventStore) : IClassFixt
     [Fact]
     public async Task ACommandOfAUserWithoutItsPermission_IsRefusedWith403_AndRunsOnceTheRoleHoldsIt()
     {
+        var user = UserIdentifier.New();
         using var host = Host.CreateDefaultBuilder()
-            .ConfigureServices(s => s.AddTestApp(eventStore.GetEventStoreSettings()))
+            .ConfigureServices(s =>
+            {
+                s.AddTestApp(eventStore.GetEventStoreSettings());
+                // the product's user stamping: every command sent through the bus carries this user
+                s.AddPlumberdIdentity((_, _) => Task.FromResult(user.ToString()));
+                s.AddDataProtection();
+            })
             .Build();
         await host.StartAsync();
         var plumber = host.Services.GetRequiredService<IPlumberInstance>();
         var role = RoleIdentifier.New();
-        var user = UserIdentifier.New();
         await plumber.SaveNew(RoleAggregate.Create(role, "Clerk", "CLERK"));
         var membership = AuthorizationUserAggregate.Create(user);
         membership.AddRole(role);
@@ -43,16 +49,17 @@ public class PermissionCheckStoreTests(EventStoreServer eventStore) : IClassFixt
         using var scope = host.Services.CreateScope();
         var bus = scope.ServiceProvider.GetRequiredService<ICommandBus>();
 
-        var refused = await bus.Invoking(b => SendAs(user, b, new CreateBoo { Name = "first" }))
+        var refused = await bus.Invoking(b => b.SendAsync(Guid.NewGuid(), new CreateBoo { Name = "first" }))
             .Should().ThrowAsync<FaultException>();
         refused.Which.Code.Should().Be(403);
 
-        // sent with no user in the operation context: not checked
-        await bus.SendAsync(role, new GrantPermission { Permission = PermissionId.Of<CreateBoo>() });
+        var grants = await plumber.Get<RoleAggregate>(role);
+        grants.Grant(PermissionId.Of<CreateBoo>());
+        await plumber.SaveChanges(grants);
         var permissions = host.Services.GetRequiredService<EffectivePermissionsModel>();
         await Until(() => permissions.For(user, PermissionId.Of<CreateBoo>()).IsGranted);
 
-        await SendAs(user, bus, new CreateBoo { Name = "second" });
+        await bus.SendAsync(Guid.NewGuid(), new CreateBoo { Name = "second" });
         await host.StopAsync();
     }
 
@@ -93,13 +100,6 @@ public class PermissionCheckStoreTests(EventStoreServer eventStore) : IClassFixt
                 s.AddIdentitySeed(seed => seed.Role("Administrator").GrantAllGroups("Administrator"));
             })
             .Build();
-
-    private static async Task SendAs(UserIdentifier user, ICommandBus bus, CreateBoo command)
-    {
-        using var context = OperationContext.GetOrCreate(Flow.Request);
-        context.cx.SetUserId(user.ToString());
-        await bus.SendAsync(Guid.NewGuid(), command);
-    }
 
     private static async Task Until(Func<bool> condition)
     {
