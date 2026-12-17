@@ -1,0 +1,51 @@
+@using ModelingEvolution.Observable.Blazor
+
+<MudStack Spacing="4">
+    <MudStack Row="true" Spacing="2">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="Vm.Add.Open"
+                   data-testid="add-role">
+            Add Role
+        </MudButton>
+    </MudStack>
+
+    <Observable Source="Vm.Rows" Context="rows">
+        @if (rows.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info">No roles found.</MudAlert>
+        }
+        else
+        {
+            <MudTable Items="@rows" Hover="true" Striped="true" Dense="true">
+                <HeaderContent>
+                    <MudTh>Role Name</MudTh>
+                    <MudTh>Actions</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Role Name">
+                        <MudChip T="string" Color="Color.Default">@context.Name</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Actions">
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Href="@context.PermissionsHref"
+                                   data-testid="role-permissions">Permissions</MudButton>
+                        <MudTooltip Text="Edit Role">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Default"
+                                           OnClick="context.Rename" data-testid="edit-role" />
+                        </MudTooltip>
+                        <MudTooltip Text="Delete Role">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Default"
+                                           OnClick="context.Delete" data-testid="delete-role" />
+                        </MudTooltip>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </Observable>
+</MudStack>
+
+<AddRoleDialog Vm="Vm.Add" />
+<EditRoleDialog Vm="Vm.Rename" />
+<DeleteRoleDialog Vm="Vm.Delete" />
+
+@code {
+    [Parameter, EditorRequired] public RolesListVm Vm { get; set; } = default!;
+}

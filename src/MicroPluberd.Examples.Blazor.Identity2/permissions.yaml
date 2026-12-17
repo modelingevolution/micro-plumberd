@@ -21,6 +21,9 @@ groups:
       - id: Administration.Roles
         permissions:
           - MicroPlumberd.Services.Identity.ReadModels.RolesModel
+          - MicroPlumberd.Services.Identity.Roles.CreateRole
+          - MicroPlumberd.Services.Identity.Roles.RenameRole
+          - MicroPlumberd.Services.Identity.Roles.DeleteRole
           - MicroPlumberd.Services.Identity.Permissions.GrantPermission
           - MicroPlumberd.Services.Identity.Permissions.RevokePermission
           - MicroPlumberd.Services.Identity.Permissions.GrantGroup

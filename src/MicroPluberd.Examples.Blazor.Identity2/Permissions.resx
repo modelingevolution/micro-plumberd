@@ -14,6 +14,9 @@
   <data name="Permission.MicroPlumberd.Services.Cron.JobDefinitionModel.Name" xml:space="preserve"><value>Jobs list</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.UsersModel.Name" xml:space="preserve"><value>Users list</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.RolesModel.Name" xml:space="preserve"><value>Roles list</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Roles.CreateRole.Name" xml:space="preserve"><value>Add a role</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Roles.RenameRole.Name" xml:space="preserve"><value>Rename a role</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Roles.DeleteRole.Name" xml:space="preserve"><value>Delete a role</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.UserProfileModel.Name" xml:space="preserve"><value>User profiles</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.UserAuthorizationModel.Name" xml:space="preserve"><value>User roles and claims</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.AuthenticationModel.Name" xml:space="preserve"><value>Sign-in data</value></data>
