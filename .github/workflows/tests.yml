@@ -1,0 +1,41 @@
+# The whole micro-plumberd suite, exactly as the tycho run does it (epic 169, PR #77 head), on a hosted runner.
+# The runner has docker, so the fixtures start their own stores.
+name: tests
+
+on:
+  push:
+    branches: ['ci/epic-169-suite', 'ci/epic-169-suite-master']
+  workflow_dispatch:
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Test
+        run: >-
+          dotnet test src/MicroPlumberd.sln
+          --logger trx --logger "console;verbosity=normal"
+          --results-directory ${{ github.workspace }}/test-results
+          --blame-hang-timeout 10m
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: suite-trx
+          path: ${{ github.workspace }}/test-results/**/*.trx
+          retention-days: 14
