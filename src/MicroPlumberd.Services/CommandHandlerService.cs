@@ -263,6 +263,7 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
 
         context.SetCorrelationId(m.CorrelationId());
         context.SetUserId(m.UserId());
+        context.SetHop(m.Hop() ?? 0);
         context.SetCommandQueue(queue);
         while (true)
             try

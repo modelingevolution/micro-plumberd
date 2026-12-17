@@ -142,6 +142,7 @@ internal class CommandBus : ICommandBus, IEventHandler
         var causationId = context.Context.GetCausationId() ?? commandId;
         var userId = context.Context.GetUserId();
         var correlationId = context.Context.GetCorrelationId() ?? commandId;
+        var hop = context.Context.GetHop() is { } parent ? parent + 1 : 0;
         var retById = IdDuckTyping.Instance.TryGetGuidId(command, out var id) ? id : correlationId;
 
         // A send to a NAMED queue carries the queue's name; the handler service orders by it.
@@ -153,7 +154,8 @@ internal class CommandBus : ICommandBus, IEventHandler
                 CausationId = (Guid)causationId!,
                 RecipientId = recipientId.ToString(),
                 SessionId = SessionId,
-                UserId = userId
+                UserId = userId,
+                Hop = hop
             }
             : new
             {
@@ -162,6 +164,7 @@ internal class CommandBus : ICommandBus, IEventHandler
                 RecipientId = recipientId.ToString(),
                 SessionId = SessionId,
                 UserId = userId,
+                Hop = hop,
                 Queue = queue
             };
 

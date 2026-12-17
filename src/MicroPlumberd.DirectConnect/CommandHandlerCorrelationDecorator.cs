@@ -14,6 +14,7 @@ internal class CommandHandlerCorrelationDecorator<TCommand>(IRequestHandler<Comm
 
         OperationContext.Current.SetCorrelationId(request.CorrelationId ?? request.CommandId);
         OperationContext.Current.SetCausationId(request.CommandId);
+        OperationContext.Current.SetHop(0);
         //Debug.WriteLine($"===> Setting scope of causation id to: {request.CommandId}");
         return await next.Handle(request);
     }
