@@ -319,7 +319,6 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
 
         var cmdStream = _serviceConventions.SessionOutStreamFromSessionIdConvention(sessionId);
         var cmdName = _serviceConventions.CommandNameConvention(command.GetType());
-        //var cmdId = m.CausationId() ?? m.EventId;//(command is IId id) ? id.Uuid : m.EventId;
         var id = IdDuckTyping.Instance.GetId(command);
         var cmdId = id is Guid g ? g : Guid.Parse(id.ToString());
 
@@ -352,6 +351,19 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
                 Duration = sw.Elapsed,
                 Message = ex.Message,
                 Code = HttpStatusCode.BadRequest
+            };
+            var evtName = $"{cmdName}Failed";
+            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
+        }
+        catch (FaultException ex) when (ex.GetFaultData() is null)
+        {
+            // a fault with a code and no data (the permission check's 403)
+            var evt = new CommandFailed()
+            {
+                CommandId = cmdId,
+                Duration = sw.Elapsed,
+                Message = ex.Message,
+                Code = (HttpStatusCode)ex.Code
             };
             var evtName = $"{cmdName}Failed";
             await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);

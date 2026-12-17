@@ -1,4 +1,7 @@
+using System.Security.Claims;
+using MicroPluberd.Examples.Blazor.Identity2.Components.Pages;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Identity;
 
 using MudBlazor.Services;
@@ -9,9 +12,10 @@ using MicroPlumberd.Services;
 using MicroPlumberd.Services.Identity;
 using KurrentDB.Client;
 using MicroPlumberd;
-using System.Security.Claims;
 using MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic;
 using MicroPlumberd.Services.Cron;
+using MicroPlumberd.Services.Identity.Blazor;
+using MicroPlumberd.Services.Identity.Blazor.Components;
 
 namespace MicroPluberd.Examples.Blazor.Identity2;
 
@@ -50,29 +54,33 @@ public class Program
             })
             .AddIdentityCookies();
 
-       
-        
         var connection = await GetEventStoreSettings(builder.Configuration);
         builder.Services.AddPlumberd(connection, ConfigurePlumberd, true)
             .AddCron()
             .AddScopedCommandHandler<StartWorkflowHandler>()
             .AddSingletonCommandHandler<CompleteWorkflowHandler>();
 
-        builder.Services.AddPlumberdIdentity(async (sp,flow) =>
-        {
-            if (flow == Flow.Component)
-            {
-                var p = await sp.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync();
-                return p?.User?.FindFirstValue(ClaimTypes.NameIdentifier)!;
-            }
+        // Commands and access carry the user of the circuit; before the circuit (prerender, a full page load) the request's
+        // user; outside both (cron, a hosted service) none. The circuit first: a request seen from a circuit may be stale.
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<CircuitUser>();
+        builder.Services.AddScoped<CircuitHandler, CircuitUserHandler>();
+        builder.Services.AddPlumberdIdentity((sp, _) => Task.FromResult((sp.GetRequiredService<CircuitUser>().UserId
+            ?? sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier))!));
 
-            return null;
-        });
+        // The permission tree from this app's handlers, permissions.yaml and Permissions.resx,
+        // and the role-permissions page (/roles/{Id}/permissions).
+        builder.Services.AddPermissionTree(typeof(Program).Assembly)
+            .AddRolePermissionsPage();
+
+        // The jobs page's view-models; transient, so the access they read is the user's at each page open.
+        builder.Services.AddTransient<JobsVm>().AddTransient<JobsPanelVm>();
 
         // Declare the identity state that must exist. The seed runs once the identity read models are live,
         // converges the store to this declaration, and never stops the host.
         builder.Services.AddIdentitySeed(seed => seed
             .Role("Administrator")
+            .GrantAllGroups("Administrator")
             .User(builder.Configuration["Identity:AdminEmail"] ?? "admin@localhost", u => u
                 .WithUserName(builder.Configuration["Identity:AdminUserName"] ?? "admin")
                 .WithPassword(builder.Configuration["Identity:AdminPassword"] ?? "Admin123!")
@@ -96,20 +104,15 @@ public class Program
         var app = builder.Build();
 
         // Configure the HTTP request pipeline.
-        if (app.Environment.IsDevelopment())
-        {
-            
-        }
-        else
-        {
+        if (!app.Environment.IsDevelopment())
             app.UseExceptionHandler("/Error");
-        }
 
         app.UseAntiforgery();
 
         app.MapStaticAssets();
         app.MapRazorComponents<App>()
-            .AddInteractiveServerRenderMode();
+            .AddInteractiveServerRenderMode()
+            .AddAdditionalAssemblies(typeof(RolesList).Assembly);
 
         app.MapHealthChecks("/health");
 

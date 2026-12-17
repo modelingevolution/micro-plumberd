@@ -1,0 +1,8 @@
+# The test tree: read as the embedded permissions.yaml of MicroPlumberd.Tests.
+groups:
+  - id: Domain
+    groups:
+      - id: Domain.Foo
+        permissions:
+          - MicroPlumberd.Tests.App.Domain.FooModel
+          - MicroPlumberd.Tests.App.Srv.CreateBoo

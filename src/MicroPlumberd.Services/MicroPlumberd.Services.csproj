@@ -19,6 +19,12 @@
 
 
   <ItemGroup>
+    <InternalsVisibleTo Include="MicroPlumberd.Tests" />
+    <!-- Identity's permission tree reads the registered command handlers and event handlers. -->
+    <InternalsVisibleTo Include="MicroPlumberd.Services.Identity" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\..\logo-squere.png">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>

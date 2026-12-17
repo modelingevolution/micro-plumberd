@@ -6,6 +6,8 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Security.Claims;
 
+namespace MicroPlumberd.Services.Identity.ReadModels;
+
 /// <summary>
 /// Read model maintaining user authorization data including roles and claims with efficient lookups.
 /// </summary>

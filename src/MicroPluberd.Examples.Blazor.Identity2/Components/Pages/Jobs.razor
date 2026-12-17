@@ -1,22 +1,27 @@
 ﻿@page "/jobs"
 @using MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic
+@using ModelingEvolution.Observable.Blazor
+@using MicroPlumberd.Services.Identity.Blazor.ViewModels
 @using MicroPlumberd.Services.Cron
 @using MicroPlumberd.Services.Cron.Ui
 @inject IJobService srv
-@inject IJobsMonitor monitor
+@inject JobsVm Vm
 <PageTitle>Jobs</PageTitle>
 
-<JobsTable/>
+<AccessView Source="Vm.Jobs">
+    <JobsTable/>
+</AccessView>
 
 <MudButton Color="Color.Primary" Variant="Variant.Filled" @onclick="AddTestJob">Add test job</MudButton>
+<Observable Source="Vm.Start">
+    <MudButton Color="Color.Primary" Variant="Variant.Filled" data-testid="start-workflow" @attributes="Vm.Start.Bind(Vm.StartWorkflow)">Start workflow</MudButton>
+</Observable>
 
 @code {
-    private int currentCount = 0;
-
     private async Task AddTestJob()
     {
         await srv.CreateBuilder("test-job-name " + DateTime.Now)
-            .WithCommand(new StartWorkflow() { Name = "Fun"}, Guid.NewGuid())
+            .WithCommand(new StartWorkflow { Name = "Fun" }, Guid.NewGuid())
             .WithIntervalSchedule(TimeSpan.FromSeconds(1))
             .Enable()
             .Create();

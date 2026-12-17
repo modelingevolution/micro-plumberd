@@ -1,0 +1,13 @@
+@* Renders its content only when the user may use its source (epic 169 README § "<AccessView>: one component, one parameter"). *@
+@if (Source.IsAccessible.IsGranted)
+{
+    @ChildContent
+}
+
+@code {
+    /// <summary>Any view-model, command or <see cref="Access"/> that has an access.</summary>
+    [Parameter, EditorRequired] public IAccessible Source { get; set; } = default!;
+
+    /// <summary>What is shown with access.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

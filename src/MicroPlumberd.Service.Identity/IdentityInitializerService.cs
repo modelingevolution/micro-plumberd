@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using MicroPlumberd.Services.Identity.Aggregates;
+using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +25,7 @@ namespace MicroPlumberd.Services.Identity;
 public class IdentityInitializerService : BackgroundService
 {
     private readonly IServiceProvider _sp;
+    private readonly RoleAllGroupsGrant? _allGroups;
     private readonly IdentitySeedPlan _plan;
     private readonly ILogger<IdentityInitializerService> _logger;
     private readonly TimeProvider _time;
@@ -43,13 +46,15 @@ public class IdentityInitializerService : BackgroundService
     /// </summary>
     /// <param name="sp">Root service provider; a scope is created per attempt.</param>
     /// <param name="logger">Logger.</param>
+    /// <param name="allGroups">The seed's <c>GrantAllGroups</c> step; registered by <c>AddPermissionTree</c>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sp"/> or <paramref name="logger"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
     /// No seed plan is registered. Register one with <c>AddIdentitySeed(...)</c> or
     /// <c>AddIdentityInitializer(...)</c> — they register the plan and this hosted service together.
     /// </exception>
-    public IdentityInitializerService(IServiceProvider sp, ILogger<IdentityInitializerService> logger)
+    public IdentityInitializerService(IServiceProvider sp, ILogger<IdentityInitializerService> logger, RoleAllGroupsGrant? allGroups = null)
     {
+        _allGroups = allGroups;
         ArgumentNullException.ThrowIfNull(sp);
         ArgumentNullException.ThrowIfNull(logger);
         _sp = sp;
@@ -193,13 +198,21 @@ public class IdentityInitializerService : BackgroundService
         _state = _state with { Description = "cancelled (host stopping)" };
     }
 
-    private static Task RunStepAsync(IIdentitySeedContext ctx, IdentitySeedStep step, CancellationToken ct) => step switch
+    private Task RunStepAsync(IIdentitySeedContext ctx, IdentitySeedStep step, CancellationToken ct) => step switch
     {
         RoleStep r => ctx.EnsureRoleAsync(r.Name, ct),
         UserStep u => RunUserStepAsync(ctx, u, ct),
+        GrantAllGroupsStep g => GrantAllGroupsAsync(ctx, g),
         CustomStep c => c.Action(ctx, ct),
         _ => throw new NotSupportedException($"Unknown seed step '{step.GetType().Name}'.")
     };
+
+    private async Task GrantAllGroupsAsync(IIdentitySeedContext ctx, GrantAllGroupsStep step)
+    {
+        var role = await ctx.RoleManager.FindByNameAsync(step.Role);
+        await _allGroups!
+            .GrantAll(RoleIdentifier.Parse(role!.Id));
+    }
 
     private static async Task RunUserStepAsync(IIdentitySeedContext ctx, UserStep step, CancellationToken ct)
     {

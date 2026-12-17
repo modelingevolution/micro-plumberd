@@ -51,11 +51,26 @@ namespace MicroPlumberd.Services.Identity
     /// </summary>
     class CommandBusIdentityDecorator(ICommandBus commandBus, IUserAuthContext auth) : ICommandBus
     {
+        /// <summary>The sender's flow and user, asked only when no operation context runs (a handler that sends keeps its own).</summary>
+        private async ValueTask<(Flow Flow, string? User)> Caller() =>
+            OperationContext.Current is null ? (await auth.GetCurrentFlow(), await auth.GetCurrentUserId()) : default;
+
+        /// <summary>
+        /// Enters the operation context in the sending method itself. Synchronous on purpose: a context set inside an
+        /// awaited helper is undone when the helper returns.
+        /// </summary>
+        private static OperationContext.ContextScope Enter((Flow Flow, string? User) caller)
+        {
+            var scope = OperationContext.GetOrCreate(caller.Flow);
+            if (scope.scoped) scope.cx.SetUserId(caller.User);
+            return scope;
+        }
+
         /// <inheritdoc/>
         public async Task SendAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = false,
             CancellationToken token = default)
         {
-            using var context = await OperationContext.GetOrCreate(auth.GetCurrentFlow, async (x) => x.SetUserId(await auth.GetCurrentUserId()));
+            using var context = Enter(await Caller());
             await commandBus.SendAsync(recipientId, command, queue, timeout, fireAndForget, token);
         }
 
@@ -63,7 +78,7 @@ namespace MicroPlumberd.Services.Identity
         public async Task QueueAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = true,
             CancellationToken token = default)
         {
-            using var context = await OperationContext.GetOrCreate(auth.GetCurrentFlow, async (x) => x.SetUserId(await auth.GetCurrentUserId()));
+            using var context = Enter(await Caller());
             await commandBus.QueueAsync(recipientId, command, queue, timeout, fireAndForget, token);
         }
 
@@ -79,8 +94,7 @@ namespace MicroPlumberd.Services.Identity
         public async Task SendAsync(object recipientId, object command, TimeSpan? timeout = null, bool fireAndForget = false,
             CancellationToken token = default)
         {
-            // So if we are top level, then we set userId. 
-            using var context = await OperationContext.GetOrCreate(auth.GetCurrentFlow, async (x) => x.SetUserId(await auth.GetCurrentUserId()));
+            using var context = Enter(await Caller());
             await commandBus.SendAsync(recipientId, command, timeout, fireAndForget, token);
         }
 
@@ -97,7 +111,7 @@ namespace MicroPlumberd.Services.Identity
             bool fireAndForget = true,
             CancellationToken token = default)
         {
-            using var context = await OperationContext.GetOrCreate(auth.GetCurrentFlow, async (x) => x.SetUserId(await auth.GetCurrentUserId()));
+            using var context = Enter(await Caller());
             await commandBus.QueueAsync(recipientId, command, timeout, fireAndForget, token);
         }
 

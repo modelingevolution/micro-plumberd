@@ -1,0 +1,52 @@
+@page "/roles/{Id}/permissions"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject RolePermissionsVm Vm
+
+<Observable Source="Vm">
+    <PageTitle>@Vm.RoleName · Permissions</PageTitle>
+    <MudStack Spacing="4">
+        <MudBreadcrumbs Items="Crumbs" Class="pa-0" data-testid="role-permissions-crumbs" />
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+            <MudText Typo="Typo.h5" data-testid="role-permissions-title">@Vm.RoleName · Permissions</MudText>
+            <MudTextField T="string" Value="@Vm.Filter" ValueChanged="Vm.Search" Immediate="true" Placeholder="Filter by name…"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Clearable="true" Class="flex-grow-0" data-testid="permission-search" />
+        </MudStack>
+        <MudSimpleTable Dense="true" Hover="true" Outlined="true" data-testid="permission-tree">
+            <colgroup>
+                <col />
+                <col style="width:120px" />
+                <col style="width:120px" />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>Permission</th>
+                    <th class="mud-typography-align-center">Read</th>
+                    <th class="mud-typography-align-center">Write</th>
+                </tr>
+            </thead>
+            <tbody>
+                <ObservableForEach ItemSource="Vm.Groups" Context="group">
+                    <PermissionGroupRows Vm="group" />
+                </ObservableForEach>
+                <ObservableForEach ItemSource="Vm.Permissions" Context="permission">
+                    <PermissionRow Vm="permission" />
+                </ObservableForEach>
+            </tbody>
+        </MudSimpleTable>
+    </MudStack>
+</Observable>
+
+@code {
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    private List<BreadcrumbItem> Crumbs =>
+    [
+        new("Administration", href: null, disabled: true),
+        new("Roles & permissions", href: "roles"),
+        new(Vm.RoleName, href: null, disabled: true),
+        new("Permissions", href: null, disabled: true)
+    ];
+
+    protected override void OnParametersSet() => Vm.Open(RoleIdentifier.Parse(Id));
+}

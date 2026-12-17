@@ -3,13 +3,15 @@
 namespace MicroPlumberd.Services;
 
 /// <summary>
-/// A decorator for command handlers that validates commands using data annotations before execution.
+/// A decorator for command handlers that runs the registered <see cref="ICommandHandlerCheck"/>s and then
+/// validates the command using data annotations, before execution.
 /// </summary>
 /// <typeparam name="T">The type of command to validate and handle.</typeparam>
-public class CommandHandlerAttributeValidator<T>(ICommandHandler<T> nx, IServiceProvider sp) : ICommandHandler<T>
+public class CommandHandlerAttributeValidator<T>(ICommandHandler<T> nx, IEnumerable<ICommandHandlerCheck> checks, IServiceProvider sp)
+    : ICommandHandler<T>
 {
     /// <summary>
-    /// Validates the command using data annotations, then executes it if validation passes.
+    /// Runs the registered checks, validates the command using data annotations, then executes it.
     /// </summary>
     /// <param name="id">The recipient ID.</param>
     /// <param name="command">The command to validate and execute.</param>
@@ -17,11 +19,12 @@ public class CommandHandlerAttributeValidator<T>(ICommandHandler<T> nx, IService
     /// <exception cref="ValidationException">Thrown when the command fails validation.</exception>
     public Task<object?> Execute(string id, T command)
     {
+        foreach (var check in checks)
+            check.Check(command!);
         var validationContext = new ValidationContext(command, sp, null);
         Validator.ValidateObject(command, validationContext);
         return nx.Execute(id, command);
     }
-
 }
 
 class CommandBusAttributeValidator(ICommandBus cb, IServiceProvider sp) : ICommandBus

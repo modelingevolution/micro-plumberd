@@ -1,5 +1,4 @@
 @using Microsoft.AspNetCore.Identity
-@using ModelingEvolution.Observable.Blazor
 @inject RoleManager<Role> RoleManager
 @inject RolesModel RolesModel
 @inject IDialogService DialogService
@@ -29,6 +28,8 @@
                     </MudChip>
                 </MudTd>
                 <MudTd DataLabel="Actions">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Href="@($"roles/{context.Id}/permissions")"
+                               data-testid="role-permissions">Permissions</MudButton>
                     <MudTooltip Text="Edit Role">
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Default"
                                        OnClick="() => ShowEditDialog(context)" />
@@ -48,53 +49,21 @@
     [Parameter]
     public EventCallback OnRoleChanged { get; set; }
 
-    private async Task ShowAddRoleDialog()
-    {
-        var parameters = new DialogParameters<AddRoleDialog>
-        {
-            { x => x.RoleManager, RoleManager }
-        };
+    private Task ShowAddRoleDialog() =>
+        ShowDialog<AddRoleDialog>("Add Role", new DialogParameters<AddRoleDialog> { { x => x.RoleManager, RoleManager } });
 
-        var dialog = await DialogService.ShowAsync<AddRoleDialog>("Add Role", parameters);
+    private Task ShowEditDialog(Role role) =>
+        ShowDialog<EditRoleDialog>("Edit Role", new DialogParameters<EditRoleDialog> { { x => x.RoleManager, RoleManager }, { x => x.Role, role } });
+
+    private Task ShowDeleteDialog(Role role) =>
+        ShowDialog<DeleteRoleDialog>("Delete Role", new DialogParameters<DeleteRoleDialog> { { x => x.RoleManager, RoleManager }, { x => x.Role, role } });
+
+    private async Task ShowDialog<TDialog>(string title, DialogParameters parameters) where TDialog : IComponent
+    {
+        var dialog = await DialogService.ShowAsync<TDialog>(title, parameters);
         var result = await dialog.Result;
 
         if (!result!.Canceled)
-        {
             await OnRoleChanged.InvokeAsync();
-        }
-    }
-
-    private async Task ShowEditDialog(Role role)
-    {
-        var parameters = new DialogParameters<EditRoleDialog>
-        {
-            { x => x.RoleManager, RoleManager },
-            { x => x.Role, role }
-        };
-
-        var dialog = await DialogService.ShowAsync<EditRoleDialog>("Edit Role", parameters);
-        var result = await dialog.Result;
-
-        if (!result!.Canceled)
-        {
-            await OnRoleChanged.InvokeAsync();
-        }
-    }
-
-    private async Task ShowDeleteDialog(Role role)
-    {
-        var parameters = new DialogParameters<DeleteRoleDialog>
-        {
-            { x => x.RoleManager, RoleManager },
-            { x => x.Role, role }
-        };
-
-        var dialog = await DialogService.ShowAsync<DeleteRoleDialog>("Delete Role", parameters);
-        var result = await dialog.Result;
-
-        if (!result!.Canceled)
-        {
-            await OnRoleChanged.InvokeAsync();
-        }
     }
 }

@@ -17,8 +17,6 @@ using MicroPlumberd.Services;
 using MicroPlumberd.Utils;
 using static CorrelationModel;
 
-[assembly: InternalsVisibleTo("MicroPlumberd.Tests")]
-
 /// <summary>
 /// Provides a fluent API for building and configuring correlation models that track command and event relationships.
 /// </summary>

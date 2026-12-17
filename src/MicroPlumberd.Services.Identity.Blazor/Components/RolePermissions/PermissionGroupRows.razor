@@ -1,0 +1,47 @@
+@* A group row and, when expanded, its sub-groups and permissions. *@
+<Observable Source="Vm">
+@if (Vm.IsVisible)
+{
+    <tr class="@(Vm.Depth == 0 ? "mud-background-gray" : null)" data-testid="permission-group-row" data-group="@Vm.Group">
+        <td style="@($"padding-left:{Vm.Depth * 26}px")">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                <MudIconButton Size="Size.Small" Icon="@(Vm.IsExpanded ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)"
+                               aria-label="@(Vm.IsExpanded ? "Collapse" : "Expand")" data-testid="permission-group-toggle"
+                               OnClick="Vm.Toggle" />
+                <MudText Typo="Typo.body2" Class="@(Vm.Depth == 0 ? "font-weight-bold" : "font-weight-medium")">@Vm.Name</MudText>
+            </MudStack>
+        </td>
+        <td class="mud-typography-align-center">
+            @if (Vm.HasRead)
+            {
+                <Observable Source="Vm.TickRead" Context="tick">
+                    <MudCheckBox T="bool?" TriState="true" Value="Vm.Read" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="group-read"
+                                 @attributes="Vm.TickRead.Bind(Vm.PressRead)" />
+                </Observable>
+            }
+        </td>
+        <td class="mud-typography-align-center">
+            @if (Vm.HasWrite)
+            {
+                <Observable Source="Vm.TickWrite" Context="tick">
+                    <MudCheckBox T="bool?" TriState="true" Value="Vm.Write" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="group-write"
+                                 @attributes="Vm.TickWrite.Bind(Vm.PressWrite)" />
+                </Observable>
+            }
+        </td>
+    </tr>
+    @if (Vm.IsExpanded)
+    {
+        <ObservableForEach ItemSource="Vm.Groups" Context="group">
+            <PermissionGroupRows Vm="group" />
+        </ObservableForEach>
+        <ObservableForEach ItemSource="Vm.Permissions" Context="permission">
+            <PermissionRow Vm="permission" />
+        </ObservableForEach>
+    }
+}
+</Observable>
+
+@code {
+    [Parameter, EditorRequired] public PermissionGroupRowVm Vm { get; set; } = default!;
+}

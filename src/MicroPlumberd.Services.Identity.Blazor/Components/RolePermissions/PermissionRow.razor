@@ -1,0 +1,33 @@
+@* A permission row: a Read tick for a read model, a Write tick for a command. *@
+<Observable Source="Vm">
+@if (Vm.IsVisible)
+{
+    <tr data-testid="permission-row" data-permission="@Vm.Permission">
+        <td style="@($"padding-left:{Vm.Depth * 26 + 8}px")">
+            <MudText Typo="Typo.body2">@Vm.Name</MudText>
+        </td>
+        <td class="mud-typography-align-center">
+            @if (Vm.IsRead)
+            {
+                <Observable Source="Vm.Tick" Context="tick">
+                    <MudCheckBox T="bool" Value="Vm.IsGranted" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="permission-read"
+                                 @attributes="Vm.Tick.Bind(Vm.Press)" />
+                </Observable>
+            }
+        </td>
+        <td class="mud-typography-align-center">
+            @if (Vm.IsWrite)
+            {
+                <Observable Source="Vm.Tick" Context="tick">
+                    <MudCheckBox T="bool" Value="Vm.IsGranted" ReadOnly="true" Size="Size.Small" Dense="true" data-testid="permission-write"
+                                 @attributes="Vm.Tick.Bind(Vm.Press)" />
+                </Observable>
+            }
+        </td>
+    </tr>
+}
+</Observable>
+
+@code {
+    [Parameter, EditorRequired] public PermissionRowVm Vm { get; set; } = default!;
+}

@@ -1,16 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel.Design;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using System.Reflection;
+using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
 using MicroPlumberd.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using static MicroPlumberd.Services.Identity.Aggregates.RoleAggregate;
 
 namespace MicroPlumberd.Services.Identity
 {
@@ -65,9 +59,37 @@ namespace MicroPlumberd.Services.Identity
             GetFlow ??= (sp) => new ValueTask<Flow>(Flow.Request);
             container.AddScoped<IUserAuthContext>(sp => new UserAuthContextFunc(GetCurrentUser,GetFlow,sp));
             container.Decorate<ICommandBus, CommandBusIdentityDecorator>();
-            // Register stores
             return container;
 
+        }
+
+        /// <summary>
+        /// Adds the app's permission tree: at startup the tree is built from the registered command
+        /// handlers (Write) and event handlers (Read) and the <c>permissions.yaml</c> embedded in
+        /// <paramref name="appAssembly"/>, and appended to the stream <c>PermissionTree-{assembly name}</c> if it changed.
+        /// Names come from the app's <c>Permissions.resx</c>. The grants of roles are stored by
+        /// <see cref="RoleGrantsCommandHandler"/> and read from <see cref="RoleGrantsModel"/>. Every command handler then
+        /// refuses a command whose sender's roles lack its permission (<see cref="EffectivePermissionsModel"/>), and a
+        /// view-model asks the scope's <see cref="IPermissionContext"/> what to show (needs the user callback of
+        /// <see cref="AddPlumberdIdentity"/>).
+        /// </summary>
+        /// <param name="services">The service collection to add services to.</param>
+        /// <param name="appAssembly">The app's assembly, holding <c>permissions.yaml</c> and <c>Permissions.resx</c>.</param>
+        /// <returns>The service collection for method chaining.</returns>
+        public static IServiceCollection AddPermissionTree(this IServiceCollection services, Assembly appAssembly)
+        {
+            services.AddLocalization();
+            services.AddSingleton(new PermissionTreeSource(appAssembly));
+            services.AddSingleton<PermissionNames>();
+            services.AddSingletonEventHandler<PermissionTreeModel>();
+            services.AddHostedService<PermissionTreeWriter>();
+            services.AddScopedCommandHandler<RoleGrantsCommandHandler>();
+            services.AddSingletonEventHandler<RoleGrantsModel>();
+            services.AddSingletonEventHandler<EffectivePermissionsModel>();
+            services.AddSingleton<ICommandHandlerCheck, CommandPermissionCheck>();
+            services.AddScoped<IPermissionContext, PermissionContext>();
+            services.AddSingleton<RoleAllGroupsGrant>();
+            return services;
         }
 
         /// <summary>

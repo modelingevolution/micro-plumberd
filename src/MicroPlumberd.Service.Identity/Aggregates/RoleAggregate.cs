@@ -1,4 +1,7 @@
-﻿namespace MicroPlumberd.Services.Identity.Aggregates;
+﻿using System.Collections.Immutable;
+using MicroPlumberd.Services.Identity.Permissions;
+
+namespace MicroPlumberd.Services.Identity.Aggregates;
 
 /// <summary>
 /// Aggregate root managing role information in the identity system.
@@ -32,6 +35,12 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         /// Gets a value indicating whether this role has been deleted.
         /// </summary>
         public bool IsDeleted { get; init; }
+
+        /// <summary>The permissions granted one by one.</summary>
+        public ImmutableHashSet<PermissionId> Permissions { get; init; } = [];
+
+        /// <summary>The groups granted, per kind.</summary>
+        public ImmutableHashSet<GroupGrant> Groups { get; init; } = [];
     }
 
     // Event application methods
@@ -41,7 +50,6 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         {
             Name = ev.Name,
             NormalizedName = ev.NormalizedName,
-            
             IsDeleted = false
         };
     }
@@ -51,17 +59,26 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         return state with
         {
             Name = ev.Name,
-            NormalizedName = ev.NormalizedName,
-            
+            NormalizedName = ev.NormalizedName
         };
     }
-
-   
 
     private static RoleState Given(RoleState state, RoleDeleted ev)
     {
         return state with { IsDeleted = true };
     }
+
+    private static RoleState Given(RoleState state, PermissionGranted ev) =>
+        state with { Permissions = state.Permissions.Add(ev.Permission) };
+
+    private static RoleState Given(RoleState state, PermissionRevoked ev) =>
+        state with { Permissions = state.Permissions.Remove(ev.Permission) };
+
+    private static RoleState Given(RoleState state, GroupGranted ev) =>
+        state with { Groups = state.Groups.Add(new GroupGrant(ev.Group, ev.Kind)) };
+
+    private static RoleState Given(RoleState state, GroupRevoked ev) =>
+        state with { Groups = state.Groups.Remove(new GroupGrant(ev.Group, ev.Kind)) };
 
     /// <summary>
     /// Creates a new role aggregate with the specified name.
@@ -83,8 +100,7 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         aggregate.AppendPendingChange(new RoleCreated
         {
             Name = name,
-            NormalizedName = normalizedName,
-            
+            NormalizedName = normalizedName
         });
 
         return aggregate;
@@ -113,14 +129,11 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
 
             AppendPendingChange(new RoleNameChanged
             {
-                
                 Name = name,
                 NormalizedName = normalizedName
             });
         }
     }
-
-
 
     /// <summary>
     /// Marks the role as deleted.
@@ -133,5 +146,60 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
         AppendPendingChange(new RoleDeleted { });
     }
 
-}
+    /// <summary>Grants one permission.</summary>
+    public void Grant(PermissionId permission) => AppendPendingChange(new PermissionGranted { Permission = permission });
 
+    /// <summary>Grants every permission of <paramref name="kind"/> under <paramref name="group"/>, now and later.</summary>
+    public void Grant(PermissionGroupId group, PermissionKind kind) =>
+        AppendPendingChange(new GroupGranted { Group = group, Kind = kind });
+
+    /// <summary>Grants the group unless the role already holds that group grant (the Administrator seed grant).</summary>
+    public void EnsureGranted(PermissionGroupId group, PermissionKind kind)
+    {
+        if (!State.Groups.Contains(new GroupGrant(group, kind)))
+            Grant(group, kind);
+    }
+
+    /// <summary>
+    /// Revokes every grant of <paramref name="kind"/> under <paramref name="group"/>: its own group grant, the
+    /// group grants of the groups under it and the item grants under it. A granted group above it is replaced
+    /// by grants of its other permissions of that kind, as for one item (no deny rules).
+    /// </summary>
+    public void Revoke(PermissionGroupId group, PermissionKind kind, PermissionTreeDefined tree)
+    {
+        var path = tree.GroupsDownTo(group);
+        var removed = path[^1].PermissionsOf(kind).ToHashSet();
+        ReplaceGrantedGroups(path.SkipLast(1), kind, removed);
+
+        foreach (var under in GroupsUnder(path[^1]))
+            AppendPendingChange(new GroupRevoked { Group = under, Kind = kind });
+        foreach (var permission in removed)
+            AppendPendingChange(new PermissionRevoked { Permission = permission });
+    }
+
+    /// <summary>
+    /// Revokes one permission. A granted group that holds it is replaced by grants of the other permissions of
+    /// the same kind under that group: there are no deny rules (README § "The roles list and the role-permissions page").
+    /// </summary>
+    public void Revoke(PermissionId permission, PermissionTreeDefined tree)
+    {
+        var groups = tree.GroupsAbove(permission);
+        if (groups.Count > 0)
+            ReplaceGrantedGroups(groups, groups[^1].Permissions.First(p => p.Permission == permission).Kind, [permission]);
+        AppendPendingChange(new PermissionRevoked { Permission = permission });
+    }
+
+    /// <summary>Each of <paramref name="groups"/> granted for <paramref name="kind"/> becomes grants of its permissions of that kind except <paramref name="removed"/>.</summary>
+    private void ReplaceGrantedGroups(IEnumerable<PermissionGroupNode> groups, PermissionKind kind, IReadOnlyCollection<PermissionId> removed)
+    {
+        foreach (var group in groups.Where(g => State.Groups.Contains(new GroupGrant(g.Group, kind))))
+        {
+            AppendPendingChange(new GroupRevoked { Group = group.Group, Kind = kind });
+            foreach (var other in group.PermissionsOf(kind).Where(p => !removed.Contains(p)))
+                Grant(other);
+        }
+    }
+
+    private static IEnumerable<PermissionGroupId> GroupsUnder(PermissionGroupNode group) =>
+        group.Groups.SelectMany(GroupsUnder).Prepend(group.Group);
+}

@@ -1,0 +1,29 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="PermissionGroup.Workflows.Name" xml:space="preserve"><value>Workflows</value></data>
+  <data name="PermissionGroup.Jobs.Name" xml:space="preserve"><value>Jobs</value></data>
+  <data name="PermissionGroup.Administration.Name" xml:space="preserve"><value>Administration</value></data>
+  <data name="PermissionGroup.Administration.Users.Name" xml:space="preserve"><value>Users</value></data>
+  <data name="PermissionGroup.Administration.Roles.Name" xml:space="preserve"><value>Roles</value></data>
+  <data name="Permission.MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.StartWorkflow.Name" xml:space="preserve"><value>Start workflow</value></data>
+  <data name="Permission.MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic.CompleteWorkflow.Name" xml:space="preserve"><value>Complete workflow</value></data>
+  <data name="Permission.MicroPlumberd.Services.Cron.JobDefinitionModel.Name" xml:space="preserve"><value>Jobs list</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.UsersModel.Name" xml:space="preserve"><value>Users list</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.RolesModel.Name" xml:space="preserve"><value>Roles list</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.UserProfileModel.Name" xml:space="preserve"><value>User profiles</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.UserAuthorizationModel.Name" xml:space="preserve"><value>User roles and claims</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.AuthenticationModel.Name" xml:space="preserve"><value>Sign-in data</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.ExternalLoginModel.Name" xml:space="preserve"><value>External logins</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.TokenModel.Name" xml:space="preserve"><value>User tokens</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Permissions.GrantPermission.Name" xml:space="preserve"><value>Grant a permission</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Permissions.RevokePermission.Name" xml:space="preserve"><value>Revoke a permission</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Permissions.GrantGroup.Name" xml:space="preserve"><value>Grant a group</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Permissions.RevokeGroup.Name" xml:space="preserve"><value>Revoke a group</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Permissions.RoleGrantsModel.Name" xml:space="preserve"><value>Role grants</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Permissions.PermissionTreeModel.Name" xml:space="preserve"><value>Permission tree</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Permissions.EffectivePermissionsModel.Name" xml:space="preserve"><value>Effective permissions</value></data>
+</root>
