@@ -7,5 +7,5 @@ namespace MicroPlumberd.Services.Identity.Permissions;
 public readonly record struct Access(bool IsGranted) : IAccessible
 {
     /// <inheritdoc/>
-    public Access IsAccessible => this;
+    Access IAccessible.IsAccessible => this;
 }

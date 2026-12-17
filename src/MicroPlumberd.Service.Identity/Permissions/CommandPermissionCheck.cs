@@ -27,11 +27,8 @@ internal sealed class CommandPermissionCheck(EffectivePermissionsModel permissio
             throw new FaultException(permission.ToString()) { Code = (int)HttpStatusCode.Forbidden };
     }
 
-    /// <summary>No correlation (nothing caused it), or the correlation the command itself started.</summary>
+    /// <summary>No correlation (nothing caused it), or the correlation the command itself started. A command whose id is not a
+    /// Guid starts none: with a correlation in the context, something else caused it.</summary>
     private static bool SentThroughADoor(OperationContext context, object command) =>
-        context.GetCorrelationId() is not { } correlation || correlation == IdOf(command);
-
-    /// <summary>The command's id, read as the executor reads it.</summary>
-    private static Guid IdOf(object command) =>
-        IdDuckTyping.Instance.GetId(command) is var id && id is Guid guid ? guid : Guid.Parse(id.ToString()!);
+        context.GetCorrelationId() is not { } correlation || IdDuckTyping.Instance.GetId(command) is Guid id && correlation == id;
 }

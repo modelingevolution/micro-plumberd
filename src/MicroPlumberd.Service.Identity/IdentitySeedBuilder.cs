@@ -1,4 +1,4 @@
-﻿namespace MicroPlumberd.Services.Identity;
+namespace MicroPlumberd.Services.Identity;
 
 /// <summary>
 /// A single unit of the seed plan. Every step knows the human readable label used in

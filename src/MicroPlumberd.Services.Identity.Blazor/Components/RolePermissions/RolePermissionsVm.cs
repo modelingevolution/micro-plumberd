@@ -9,7 +9,7 @@ namespace MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
 /// The role-permissions page of one circuit: the role shown, the stored permission tree as rows that follow the
 /// role's grants, and the search over the rows' names.
 /// </summary>
-public sealed class RolePermissionsVm : INotifyPropertyChanged, IDisposable
+public sealed class RolePermissionsVm : INotifyPropertyChanged, IDisposable, IUiCommandInvoker
 {
     private readonly PermissionTreeModel _tree;
     private readonly RolesModel _roles;
@@ -18,6 +18,7 @@ public sealed class RolePermissionsVm : INotifyPropertyChanged, IDisposable
     private readonly ICommandBus _bus;
     private readonly IPermissionContext _permissions;
     private string _filter = string.Empty;
+    private RoleIdentifier _role;
 
     /// <summary>Creates the page's view-model over the singleton read models, the circuit's command bus and the user's permissions.</summary>
     public RolePermissionsVm(PermissionTreeModel tree, RolesModel roles, RoleGrantsModel grants, PermissionNames names, ICommandBus bus,
@@ -50,11 +51,11 @@ public sealed class RolePermissionsVm : INotifyPropertyChanged, IDisposable
     public void Open(RoleIdentifier role)
     {
         Dispose();
+        _role = role;
         var grants = _grants.Of(role);
-        var commands = new RecipientCommandInvoker(_bus, _permissions, role);
         RoleName = _roles.GetById(role).Name;
-        Groups = _tree.Tree.Groups.Select(g => GroupRow(g, [], grants, commands)).ToList();
-        Permissions = _tree.Tree.Permissions.Select(p => PermissionRow(p, [], grants, commands)).ToList();
+        Groups = _tree.Tree.Groups.Select(g => GroupRow(g, [], grants, this)).ToList();
+        Permissions = _tree.Tree.Permissions.Select(p => PermissionRow(p, [], grants, this)).ToList();
         Search(_filter);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }
@@ -71,6 +72,16 @@ public sealed class RolePermissionsVm : INotifyPropertyChanged, IDisposable
     private PermissionRowVm PermissionRow(PermissionNode permission, IReadOnlyList<PermissionGroupId> groupsAbove, RoleGrants grants,
         IUiCommandInvoker commands) =>
         new(permission, _names.Of(permission.Permission), groupsAbove, grants, commands);
+
+    /// <summary>The signed-in user's permissions: each tick carries the access of its command.</summary>
+    IPermissionContext IUiCommandInvoker.Permissions => _permissions;
+
+    /// <summary>Sends a tick's command to the role shown, on the circuit's bus.</summary>
+    async Task<bool> IUiCommandInvoker.SendAsync<TCommand>(TCommand command)
+    {
+        await _bus.SendAsync(_role, command);
+        return true;
+    }
 
     /// <summary>Filters the rows to the items whose name contains <paramref name="text"/>, with their groups.</summary>
     public void Search(string? text)
