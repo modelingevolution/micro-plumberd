@@ -160,9 +160,23 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
             Grant(group, kind);
     }
 
-    /// <summary>Revokes a group grant.</summary>
-    public void Revoke(PermissionGroupId group, PermissionKind kind) =>
-        AppendPendingChange(new GroupRevoked { Group = group, Kind = kind });
+    /// <summary>
+    /// Revokes every grant of <paramref name="kind"/> under <paramref name="group"/>: its own group grant, the
+    /// group grants of the groups under it and the item grants under it. A granted group above it is replaced
+    /// by grants of its other permissions of that kind, as for one item (no deny rules).
+    /// </summary>
+    public void Revoke(PermissionGroupId group, PermissionKind kind, PermissionTreeDefined tree)
+    {
+        var path = tree.GroupsDownTo(group);
+        var removed = path.Count == 0 ? [] : path[^1].PermissionsOf(kind).ToHashSet();
+        ReplaceGrantedGroups(path.Count == 0 ? [] : path.SkipLast(1), kind, removed);
+
+        var groupsUnder = path.Count == 0 ? [group] : GroupsUnder(path[^1]);
+        foreach (var granted in groupsUnder.Where(g => State.Groups.Contains(new GroupGrant(g, kind))))
+            AppendPendingChange(new GroupRevoked { Group = granted, Kind = kind });
+        foreach (var permission in removed.Where(State.Permissions.Contains))
+            AppendPendingChange(new PermissionRevoked { Permission = permission });
+    }
 
     /// <summary>
     /// Revokes one permission. A granted group that holds it is replaced by grants of the other permissions of
@@ -171,16 +185,22 @@ public partial class RoleAggregate : AggregateBase<RoleIdentifier, RoleAggregate
     public void Revoke(PermissionId permission, PermissionTreeDefined tree)
     {
         var groups = tree.GroupsAbove(permission);
-        foreach (var group in groups)
-        {
-            var kind = groups[^1].Permissions.First(p => p.Permission == permission).Kind;
-            if (!State.Groups.Contains(new GroupGrant(group.Group, kind)))
-                continue;
-            Revoke(group.Group, kind);
-            foreach (var other in group.PermissionsOf(kind))
-                if (other != permission && !State.Permissions.Contains(other))
-                    Grant(other);
-        }
+        if (groups.Count > 0)
+            ReplaceGrantedGroups(groups, groups[^1].Permissions.First(p => p.Permission == permission).Kind, [permission]);
         AppendPendingChange(new PermissionRevoked { Permission = permission });
     }
+
+    /// <summary>Each of <paramref name="groups"/> granted for <paramref name="kind"/> becomes grants of its permissions of that kind except <paramref name="removed"/>.</summary>
+    private void ReplaceGrantedGroups(IEnumerable<PermissionGroupNode> groups, PermissionKind kind, IReadOnlyCollection<PermissionId> removed)
+    {
+        foreach (var group in groups.Where(g => State.Groups.Contains(new GroupGrant(g.Group, kind))))
+        {
+            AppendPendingChange(new GroupRevoked { Group = group.Group, Kind = kind });
+            foreach (var other in group.PermissionsOf(kind).Where(p => !removed.Contains(p)))
+                Grant(other);
+        }
+    }
+
+    private static IEnumerable<PermissionGroupId> GroupsUnder(PermissionGroupNode group) =>
+        group.Groups.SelectMany(GroupsUnder).Prepend(group.Group);
 }

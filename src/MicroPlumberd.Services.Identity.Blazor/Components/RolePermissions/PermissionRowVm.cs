@@ -5,26 +5,24 @@ namespace MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
 
 /// <summary>
 /// A permission row: a read model has a Read tick, a command a Write tick. Ticked when the role has the permission
-/// or a group above it of the same kind; a tick sends one grant or revoke.
+/// or a group above it of the same kind; a tick asks its page to grant or revoke it.
 /// </summary>
 public sealed class PermissionRowVm : INotifyPropertyChanged, IDisposable
 {
     private readonly PermissionNode _permission;
     private readonly IReadOnlyList<PermissionGroupId> _groupsAbove;
-    private readonly RoleIdentifier _role;
     private readonly RoleGrants _grants;
-    private readonly ICommandBus _bus;
+    private readonly RolePermissionsVm _page;
 
-    /// <summary>Creates the row of <paramref name="permission"/> under <paramref name="groupsAbove"/> (outermost first).</summary>
-    public PermissionRowVm(PermissionNode permission, IReadOnlyList<PermissionGroupId> groupsAbove, RoleIdentifier role,
-        RoleGrants grants, ICommandBus bus, PermissionNames names)
+    /// <summary>Creates the row of <paramref name="permission"/>, named <paramref name="name"/>, under <paramref name="groupsAbove"/> (outermost first).</summary>
+    public PermissionRowVm(PermissionNode permission, string name, IReadOnlyList<PermissionGroupId> groupsAbove,
+        RoleGrants grants, RolePermissionsVm page)
     {
         _permission = permission;
         _groupsAbove = groupsAbove;
-        _role = role;
         _grants = grants;
-        _bus = bus;
-        Name = names.Of(permission.Permission);
+        _page = page;
+        Name = name;
         _grants.PropertyChanged += OnGrantsChanged;
     }
 
@@ -57,9 +55,7 @@ public sealed class PermissionRowVm : INotifyPropertyChanged, IDisposable
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>Ticked: grants the permission; unticked: revokes it.</summary>
-    public Task Tick(bool granted) => granted
-        ? _bus.SendAsync(_role, new GrantPermission { Permission = Permission })
-        : _bus.SendAsync(_role, new RevokePermission { Permission = Permission });
+    public Task Tick(bool granted) => _page.Tick(Permission, granted);
 
     internal bool ApplyFilter(string text)
     {

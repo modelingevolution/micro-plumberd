@@ -7,7 +7,7 @@
         <MudBreadcrumbs Items="Crumbs" Class="pa-0" data-testid="role-permissions-crumbs" />
         <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
             <MudText Typo="Typo.h5" data-testid="role-permissions-title">@Vm.RoleName · Permissions</MudText>
-            <MudTextField T="string" Value="Vm.Filter" ValueChanged="Vm.Search" Immediate="true" Placeholder="Filter by name…"
+            <MudTextField T="string" Value="@Vm.Filter" ValueChanged="Vm.Search" Immediate="true" Placeholder="Filter by name…"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined"
                           Margin="Margin.Dense" Clearable="true" Class="flex-grow-0" data-testid="permission-search" />
         </MudStack>

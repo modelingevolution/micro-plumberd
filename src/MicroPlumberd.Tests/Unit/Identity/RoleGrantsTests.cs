@@ -5,7 +5,7 @@ using MicroPlumberd.Services.Identity.Permissions;
 
 namespace MicroPlumberd.Tests.Unit.Identity;
 
-/// <summary>The role's four grant events, and unticking one item inside a granted group.</summary>
+/// <summary>The role's four grant events, and unticking an item or a group inside a granted group.</summary>
 public class RoleGrantsTests
 {
     private static readonly PermissionId Place = new("App.PlaceOrder");
@@ -37,7 +37,7 @@ public class RoleGrantsTests
 
         role.Grant(Place);
         role.Grant(Sales, PermissionKind.Read);
-        role.Revoke(Sales, PermissionKind.Read);
+        role.Revoke(Sales, PermissionKind.Read, Tree);
         role.Revoke(Place, Tree);
 
         role.PendingEvents.Skip(1).Should().Equal(
@@ -67,6 +67,41 @@ public class RoleGrantsTests
         var afterFirst = role.PendingEvents.Count;
         role.Revoke(Cancel, Tree);
         role.PendingEvents.Skip(afterFirst).Should().Equal(new PermissionRevoked { Permission = Cancel });
+    }
+
+    [Fact]
+    public void RevokeGroup_AfterItsItemsWereGrantedOneByOne_RevokesEachItem()
+    {
+        var role = NewRole();
+        role.Grant(Place);
+        role.Grant(Cancel);
+        role.Grant(Refund);
+        var before = role.PendingEvents.Count;
+
+        role.Revoke(Sales, PermissionKind.Write, Tree);
+
+        role.PendingEvents.Skip(before).Should().BeEquivalentTo(new object[]
+        {
+            new PermissionRevoked { Permission = Place },
+            new PermissionRevoked { Permission = Cancel },
+            new PermissionRevoked { Permission = Refund }
+        }, o => o.RespectingRuntimeTypes());
+    }
+
+    [Fact]
+    public void RevokeSubGroup_UnderAGrantedParent_ReplacesTheParentByItsOtherItemsOfThatKind()
+    {
+        var role = NewRole();
+        role.Grant(Sales, PermissionKind.Write);
+        role.Grant(Sales, PermissionKind.Read);
+        var before = role.PendingEvents.Count;
+
+        role.Revoke(Returns, PermissionKind.Write, Tree);
+
+        role.PendingEvents.Skip(before).Should().Equal(
+            new GroupRevoked { Group = Sales, Kind = PermissionKind.Write },
+            new PermissionGranted { Permission = Place },
+            new PermissionGranted { Permission = Cancel });
     }
 
     private static RoleAggregate NewRole() => RoleAggregate.Create(RoleIdentifier.New(), "Accountant", "ACCOUNTANT");

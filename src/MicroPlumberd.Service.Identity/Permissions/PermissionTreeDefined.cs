@@ -41,6 +41,15 @@ public sealed record PermissionTreeDefined
         return [];
     }
 
+    /// <summary>The groups from the top down to <paramref name="group"/>, which is last; empty when it is not in the tree.</summary>
+    public IReadOnlyList<PermissionGroupNode> GroupsDownTo(PermissionGroupId group)
+    {
+        foreach (var top in Groups)
+            if (top.PathTo(group) is { } path)
+                return path;
+        return [];
+    }
+
     /// <summary>The permissions of <paramref name="kind"/> under <paramref name="group"/>, at any depth; none when the group is not in the tree.</summary>
     public IEnumerable<PermissionId> PermissionsOf(PermissionGroupId group, PermissionKind kind) =>
         Groups.Select(g => g.Find(group)).FirstOrDefault(g => g != null)?.PermissionsOf(kind) ?? [];
@@ -66,6 +75,16 @@ public sealed record PermissionGroupNode
     /// <summary>This group and the sub-groups down to the one that holds <paramref name="permission"/>; null when none does.</summary>
     internal PermissionGroupNode? Find(PermissionGroupId group) =>
         Group == group ? this : Groups.Select(g => g.Find(group)).FirstOrDefault(g => g != null);
+
+    internal IReadOnlyList<PermissionGroupNode>? PathTo(PermissionGroupId group)
+    {
+        if (Group == group)
+            return [this];
+        foreach (var sub in Groups)
+            if (sub.PathTo(group) is { } path)
+                return [this, .. path];
+        return null;
+    }
 
     internal IReadOnlyList<PermissionGroupNode>? PathTo(PermissionId permission)
     {

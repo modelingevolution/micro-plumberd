@@ -1,14 +1,18 @@
+using System.Text.Json;
 using FluentAssertions;
 using MicroPlumberd.Services;
 using MicroPlumberd.Services.Identity;
 using MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
+using MicroPlumberd.Services.Identity.Blazor;
+using MicroPlumberd.Services.Identity.Aggregates;
 using MicroPlumberd.Services.Identity.Permissions;
+using MicroPlumberd.Services.Identity.ReadModels;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
 namespace MicroPlumberd.Tests.Unit.Identity;
 
-/// <summary>Group rows: Read/Write tri-state from the role's grants, a tick sends one command, the search.</summary>
+/// <summary>Group rows of the role-permissions page: Read/Write tri-state from the role's grants, a tick sends one command, the search.</summary>
 public class PermissionGroupRowVmTests : IDisposable
 {
     private static readonly PermissionId Place = new("App.PlaceOrder");
@@ -19,23 +23,41 @@ public class PermissionGroupRowVmTests : IDisposable
     private static readonly PermissionGroupId Returns = new("Sales.Returns");
 
     private readonly ServiceProvider _services;
+    private readonly IServiceScope _scope;
     private readonly RoleIdentifier _role = RoleIdentifier.New();
-    private readonly RoleGrants _grants = new();
+    private readonly RoleGrants _grants;
     private readonly ICommandBus _bus = Substitute.For<ICommandBus>();
     private readonly PermissionGroupRowVm _sales;
 
     public PermissionGroupRowVmTests()
     {
+        // The product's registrations; only the circuit's bus is a substitute.
         var services = new ServiceCollection();
         services.AddTestApp(PermissionTestServices.NoStore);
+        services.AddPlumberdIdentity();
+        services.AddRolePermissionsPage();
+        services.AddScoped(_ => _bus);
         _services = services.BuildServiceProvider();
-        var group = new PermissionGroupNode
+        var app = _services.GetRequiredService<PermissionTreeSource>();
+        Fold(_services.GetRequiredService<PermissionTreeModel>(), $"{PermissionTreeStream.Category}-{app.Name}", new PermissionTreeDefined
         {
-            Group = Sales,
-            Groups = [new PermissionGroupNode { Group = Returns, Groups = [], Permissions = [Node(Refund, PermissionKind.Write)] }],
-            Permissions = [Node(Place, PermissionKind.Write), Node(Cancel, PermissionKind.Write), Node(Orders, PermissionKind.Read)]
-        };
-        _sales = new PermissionGroupRowVm(group, [], _role, _grants, _bus, _services.GetRequiredService<PermissionNames>());
+            Groups =
+            [
+                new PermissionGroupNode
+                {
+                    Group = Sales,
+                    Groups = [new PermissionGroupNode { Group = Returns, Groups = [], Permissions = [Node(Refund, PermissionKind.Write)] }],
+                    Permissions = [Node(Place, PermissionKind.Write), Node(Cancel, PermissionKind.Write), Node(Orders, PermissionKind.Read)]
+                }
+            ],
+            Permissions = []
+        });
+        Fold(_services.GetRequiredService<RolesModel>(), $"Role-{_role}", new RoleCreated { Name = "Accountant", NormalizedName = "ACCOUNTANT" });
+        _grants = _services.GetRequiredService<RoleGrantsModel>().Of(_role);
+        _scope = _services.CreateScope();
+        var page = _scope.ServiceProvider.GetRequiredService<RolePermissionsVm>();
+        page.Open(_role);
+        _sales = page.Groups[0];
     }
 
     [Fact]
@@ -97,11 +119,31 @@ public class PermissionGroupRowVmTests : IDisposable
         _sales.Permissions.Should().OnlyContain(p => p.IsVisible);
     }
 
+    [Fact]
+    public async Task AGroupCheckedThroughItsItems_OrThroughAGroupAbove_IsUntickedWithARevoke()
+    {
+        _grants.Set([Place, Cancel, Refund], []);
+        await _sales.TickWrite(false);
+        await _bus.Received(1).SendAsync(_role, Arg.Is<RevokeGroup>(c => c.Group == Sales && c.Kind == PermissionKind.Write),
+            Arg.Any<TimeSpan?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+
+        _grants.Set([], [new GroupGrant(Sales, PermissionKind.Write)]);
+        await _sales.Groups[0].TickWrite(false);
+        await _bus.Received(1).SendAsync(_role, Arg.Is<RevokeGroup>(c => c.Group == Returns && c.Kind == PermissionKind.Write),
+            Arg.Any<TimeSpan?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+        await _bus.DidNotReceive().SendAsync(_role, Arg.Any<GrantGroup>(),
+            Arg.Any<TimeSpan?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
     private static PermissionNode Node(PermissionId id, PermissionKind kind) => new() { Permission = id, Kind = kind };
+
+    private static void Fold(object model, string stream, object ev) =>
+        ((IEventHandler)model).Handle(new Metadata(Guid.NewGuid(), Guid.NewGuid(), 0, null, stream, JsonDocument.Parse("{}").RootElement), ev)
+            .GetAwaiter().GetResult();
 
     public void Dispose()
     {
-        _sales.Dispose();
+        _scope.Dispose();
         _services.Dispose();
     }
 }

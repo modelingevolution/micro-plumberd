@@ -12,6 +12,10 @@ public partial class RoleGrantsModel
     private readonly ConcurrentDictionary<RoleIdentifier, RoleGrants> _grantsByRole = new();
 
     /// <summary>The grants of <paramref name="role"/>; empty until its first grant.</summary>
+    /// <remarks>
+    /// A read inserts the empty grants, so a page opened before the role's first grant holds the same object the
+    /// next grant event fills, and its rows see that change.
+    /// </remarks>
     public RoleGrants Of(RoleIdentifier role) => _grantsByRole.GetOrAdd(role, _ => new RoleGrants());
 
     private Task Given(Metadata m, PermissionGranted ev)

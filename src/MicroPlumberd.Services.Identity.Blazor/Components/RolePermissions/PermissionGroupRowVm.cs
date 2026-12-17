@@ -5,28 +5,26 @@ namespace MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
 
 /// <summary>
 /// A group row: collapsed by default, expanded by its chevron. Its Read and Write checkboxes are checked when all
-/// of that kind under it are granted, empty when none, indeterminate (null) when some; a tick grants or revokes the group.
+/// of that kind under it are granted, empty when none, indeterminate (null) when some; a tick asks its page to grant or revoke the group.
 /// </summary>
 public sealed class PermissionGroupRowVm : INotifyPropertyChanged, IDisposable
 {
     private readonly IReadOnlyList<PermissionGroupId> _path;
-    private readonly RoleIdentifier _role;
     private readonly RoleGrants _grants;
-    private readonly ICommandBus _bus;
+    private readonly RolePermissionsVm _page;
 
-    /// <summary>Creates the row of <paramref name="group"/> under <paramref name="groupsAbove"/> with the rows under it.</summary>
-    public PermissionGroupRowVm(PermissionGroupNode group, IReadOnlyList<PermissionGroupId> groupsAbove, RoleIdentifier role,
-        RoleGrants grants, ICommandBus bus, PermissionNames names)
+    /// <summary>Creates the row of <paramref name="group"/>, named <paramref name="name"/>, under <paramref name="groupsAbove"/> with the rows under it.</summary>
+    public PermissionGroupRowVm(PermissionGroupId group, string name, IReadOnlyList<PermissionGroupId> groupsAbove,
+        RoleGrants grants, RolePermissionsVm page, IReadOnlyList<PermissionGroupRowVm> groups, IReadOnlyList<PermissionRowVm> permissions)
     {
-        Group = group.Group;
+        Group = group;
+        Name = name;
         Depth = groupsAbove.Count;
-        _path = [.. groupsAbove, group.Group];
-        _role = role;
+        _path = [.. groupsAbove, group];
         _grants = grants;
-        _bus = bus;
-        Name = names.Of(Group);
-        Groups = group.Groups.Select(g => new PermissionGroupRowVm(g, _path, role, grants, bus, names)).ToList();
-        Permissions = group.Permissions.Select(p => new PermissionRowVm(p, _path, role, grants, bus, names)).ToList();
+        _page = page;
+        Groups = groups;
+        Permissions = permissions;
         HasRead = Permissions.Any(p => p.IsRead) || Groups.Any(g => g.HasRead);
         HasWrite = Permissions.Any(p => p.IsWrite) || Groups.Any(g => g.HasWrite);
         _grants.PropertyChanged += OnGrantsChanged;
@@ -75,15 +73,14 @@ public sealed class PermissionGroupRowVm : INotifyPropertyChanged, IDisposable
         Raise(nameof(IsExpanded));
     }
 
-    /// <summary>The Read checkbox pressed: grants the group for Read, or revokes its Read grant.</summary>
+    /// <summary>The Read checkbox pressed: revokes Read under the group when it shows checked, otherwise grants the group for Read.</summary>
     public Task TickRead(bool? _) => Tick(PermissionKind.Read);
 
-    /// <summary>The Write checkbox pressed: grants the group for Write, or revokes its Write grant.</summary>
+    /// <summary>The Write checkbox pressed: revokes Write under the group when it shows checked, otherwise grants the group for Write.</summary>
     public Task TickWrite(bool? _) => Tick(PermissionKind.Write);
 
-    private Task Tick(PermissionKind kind) => _grants.Groups.Contains(new GroupGrant(Group, kind))
-        ? _bus.SendAsync(_role, new RevokeGroup { Group = Group, Kind = kind })
-        : _bus.SendAsync(_role, new GrantGroup { Group = Group, Kind = kind });
+    /// <summary>Decided from what the box shows: checked (by this group, its items or a group above) revokes, otherwise grants.</summary>
+    private Task Tick(PermissionKind kind) => _page.Tick(Group, kind, granted: StateOf(kind) != true);
 
     private bool? StateOf(PermissionKind kind)
     {

@@ -30,11 +30,11 @@ public partial class RoleGrantsCommandHandler(IPlumber plumber, PermissionTreeMo
         await plumber.SaveChanges(role);
     }
 
-    /// <summary>Revokes a group grant for one kind.</summary>
+    /// <summary>Revokes every grant of one kind under a group; a granted group above it becomes grants of the others.</summary>
     public async Task Handle(RoleIdentifier id, RevokeGroup cmd)
     {
         var role = await plumber.Get<RoleAggregate>(id);
-        role.Revoke(cmd.Group, cmd.Kind);
+        role.Revoke(cmd.Group, cmd.Kind, tree.Tree);
         await plumber.SaveChanges(role);
     }
 }
