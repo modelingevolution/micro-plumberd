@@ -1,6 +1,9 @@
 using MicroPlumberd.Services.Identity.Blazor.Components.Navigation;
 using MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
 using MicroPlumberd.Services.Identity.Permissions;
+using MicroPlumberd.Services.Identity.Blazor.Components.Roles;
+using MicroPlumberd.Services.Identity.Roles;
+using MicroPlumberd.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -27,4 +30,12 @@ public static class ContainerExtensions
         services.TryAddScoped<INavAccess, NavAccess>();
         return services;
     }
+
+    /// <summary>
+    /// Adds the roles list (<see cref="RolesList"/>, its view-model per circuit) and the handler of its commands
+    /// (<see cref="RolesCommandHandler"/>: add, rename, delete through RoleManager). Needs <c>AddPlumberdIdentity</c>.
+    /// </summary>
+    public static IServiceCollection AddRolesList(this IServiceCollection services) =>
+        services.AddScoped<RolesListVm>().AddScoped<AddRoleVm>().AddScoped<RenameRoleVm>().AddScoped<DeleteRoleVm>()
+            .AddScopedCommandHandler<RolesCommandHandler>();
 }

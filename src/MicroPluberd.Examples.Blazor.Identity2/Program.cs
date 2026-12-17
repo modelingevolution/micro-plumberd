@@ -17,6 +17,7 @@ using MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic;
 using MicroPlumberd.Services.Cron;
 using MicroPlumberd.Services.Identity.Blazor;
 using MicroPlumberd.Services.Identity.Blazor.Components;
+using MicroPlumberd.Services.Identity.Blazor.Components.Roles;
 
 namespace MicroPluberd.Examples.Blazor.Identity2;
 
@@ -73,9 +74,10 @@ public class Program
             ?? sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier))!));
 
         // The permission tree from this app's handlers, permissions.yaml and Permissions.resx,
-        // and the role-permissions page (/roles/{Id}/permissions).
+        // the role-permissions page (/roles/{Id}/permissions) and the roles list with its commands.
         builder.Services.AddPermissionTree(typeof(Program).Assembly)
-            .AddRolePermissionsPage();
+            .AddRolePermissionsPage()
+            .AddRolesList();
 
         // The menu entries and the addresses they open, by permission group: the router (AccessRouteView in Routes.razor)
         // and the menu (NavMenuVm) ask the same entries.

@@ -1,0 +1,31 @@
+@using ModelingEvolution.Observable.Blazor
+
+<Observable Source="Vm">
+    <MudDialog @bind-Visible="Vm.Asking">
+        <TitleContent><MudText Typo="Typo.h6">Delete Role</MudText></TitleContent>
+        <DialogContent>
+            <Observable Source="Vm.Delete" Context="delete">
+                <MudStack Spacing="2">
+                    <MudText>Are you sure you want to delete role <strong>@Vm.RoleName</strong>?</MudText>
+                    <MudAlert Severity="Severity.Warning">This action cannot be undone.</MudAlert>
+                    @if (Vm.Error is { } error)
+                    {
+                        <MudAlert Severity="Severity.Error">@error</MudAlert>
+                    }
+                </MudStack>
+            </Observable>
+        </DialogContent>
+        <DialogActions>
+            <MudButton OnClick="Vm.Cancel">Cancel</MudButton>
+            <Observable Source="Vm.Delete" Context="delete">
+                <MudButton Color="Color.Error" Variant="Variant.Filled" @attributes="delete.Bind(Vm.Confirm)">
+                    @(delete.IsExecuting ? "Deleting..." : "Delete")
+                </MudButton>
+            </Observable>
+        </DialogActions>
+    </MudDialog>
+</Observable>
+
+@code {
+    [Parameter, EditorRequired] public DeleteRoleVm Vm { get; set; } = default!;
+}
