@@ -88,6 +88,7 @@ namespace MicroPlumberd.Services.Identity
             services.AddSingletonEventHandler<EffectivePermissionsModel>();
             services.AddSingleton<ICommandHandlerCheck, CommandPermissionCheck>();
             services.AddScoped<IPermissionContext, PermissionContext>();
+            services.AddSingleton<RoleAllGroupsGrant>();
             return services;
         }
 

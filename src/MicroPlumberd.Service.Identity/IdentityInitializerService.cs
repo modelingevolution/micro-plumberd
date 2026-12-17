@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using MicroPlumberd.Services.Identity.Aggregates;
 using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
@@ -25,6 +25,7 @@ namespace MicroPlumberd.Services.Identity;
 public class IdentityInitializerService : BackgroundService
 {
     private readonly IServiceProvider _sp;
+    private readonly RoleAllGroupsGrant? _allGroups;
     private readonly IdentitySeedPlan _plan;
     private readonly ILogger<IdentityInitializerService> _logger;
     private readonly TimeProvider _time;
@@ -45,13 +46,15 @@ public class IdentityInitializerService : BackgroundService
     /// </summary>
     /// <param name="sp">Root service provider; a scope is created per attempt.</param>
     /// <param name="logger">Logger.</param>
+    /// <param name="allGroups">The seed's <c>GrantAllGroups</c> step; registered by <c>AddPermissionTree</c>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sp"/> or <paramref name="logger"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
     /// No seed plan is registered. Register one with <c>AddIdentitySeed(...)</c> or
     /// <c>AddIdentityInitializer(...)</c> — they register the plan and this hosted service together.
     /// </exception>
-    public IdentityInitializerService(IServiceProvider sp, ILogger<IdentityInitializerService> logger)
+    public IdentityInitializerService(IServiceProvider sp, ILogger<IdentityInitializerService> logger, RoleAllGroupsGrant? allGroups = null)
     {
+        _allGroups = allGroups;
         ArgumentNullException.ThrowIfNull(sp);
         ArgumentNullException.ThrowIfNull(logger);
         _sp = sp;
@@ -207,17 +210,8 @@ public class IdentityInitializerService : BackgroundService
     private async Task GrantAllGroupsAsync(IIdentitySeedContext ctx, GrantAllGroupsStep step)
     {
         var role = await ctx.RoleManager.FindByNameAsync(step.Role);
-        var plumber = _sp.GetRequiredService<IPlumberInstance>();
-        var aggregate = await plumber.Get<RoleAggregate>(RoleIdentifier.Parse(role!.Id));
-        using (var yaml = _sp.GetRequiredService<PermissionTreeSource>().OpenPermissionsYaml())
-            foreach (var group in PermissionTreeBuilder.Build([], [], yaml).Groups)
-            {
-                aggregate.EnsureGranted(group.Group, PermissionKind.Read);
-                aggregate.EnsureGranted(group.Group, PermissionKind.Write);
-            }
-
-        if (aggregate.PendingEvents.Count > 0)
-            await plumber.SaveChanges(aggregate);
+        await (_allGroups ?? throw new InvalidOperationException("GrantAllGroups needs AddPermissionTree."))
+            .GrantAll(RoleIdentifier.Parse(role!.Id));
     }
 
     private static async Task RunUserStepAsync(IIdentitySeedContext ctx, UserStep step, CancellationToken ct)
