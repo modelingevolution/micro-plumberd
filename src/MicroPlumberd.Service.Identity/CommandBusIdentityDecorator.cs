@@ -1,9 +1,4 @@
 ﻿using Microsoft.AspNetCore.Identity;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace MicroPlumberd.Services.Identity
 {
@@ -49,28 +44,34 @@ namespace MicroPlumberd.Services.Identity
     /// <summary>
     /// Decorator for <see cref="ICommandBus"/> that automatically sets the current user ID in the operation context for all commands.
     /// </summary>
-    class CommandBusIdentityDecorator(ICommandBus commandBus, IUserAuthContext auth) : ICommandBus
+    class CommandBusIdentityDecorator(ICommandBus commandBus, IUserAuthContext auth, HandlerScope scope) : ICommandBus
     {
-        /// <summary>The sender's flow and user, asked only when no operation context runs (a handler that sends keeps its own).</summary>
-        private async ValueTask<(Flow Flow, string? User)> Caller() =>
-            OperationContext.Current is null ? (await auth.GetCurrentFlow(), await auth.GetCurrentUserId()) : default;
+        /// <summary>
+        /// A door's flow and user (the app's callback), or null in a handler's scope: a command sent while a command or an
+        /// event is being handled is internal (hop = the handled one's + 1) and keeps the handled one's context.
+        /// </summary>
+        private async ValueTask<(Flow Flow, string? User)?> Door() =>
+            scope.IsHandler && OperationContext.Current is not null ? null : (await auth.GetCurrentFlow(), await auth.GetCurrentUserId());
 
         /// <summary>
         /// Enters the operation context in the sending method itself. Synchronous on purpose: a context set inside an
         /// awaited helper is undone when the helper returns.
         /// </summary>
-        private static OperationContext.ContextScope Enter((Flow Flow, string? User) caller)
+        private static OperationContext.ContextScope Enter((Flow Flow, string? User)? door)
         {
-            var scope = OperationContext.GetOrCreate(caller.Flow);
-            if (scope.scoped) scope.cx.SetUserId(caller.User);
-            return scope;
+            if (door is not { } d) return OperationContext.GetOrCreate(Flow.Component);
+            // A door's send starts a context of its own, also inside the async flow of a handler (hop 0, the door's user).
+            OperationContext.ClearContext();
+            var context = OperationContext.GetOrCreate(d.Flow);
+            context.cx.SetUserId(d.User);
+            return context;
         }
 
         /// <inheritdoc/>
         public async Task SendAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = false,
             CancellationToken token = default)
         {
-            using var context = Enter(await Caller());
+            using var context = Enter(await Door());
             await commandBus.SendAsync(recipientId, command, queue, timeout, fireAndForget, token);
         }
 
@@ -78,7 +79,7 @@ namespace MicroPlumberd.Services.Identity
         public async Task QueueAsync(object recipientId, object command, CommandQueue queue, TimeSpan? timeout = null, bool fireAndForget = true,
             CancellationToken token = default)
         {
-            using var context = Enter(await Caller());
+            using var context = Enter(await Door());
             await commandBus.QueueAsync(recipientId, command, queue, timeout, fireAndForget, token);
         }
 
@@ -94,7 +95,7 @@ namespace MicroPlumberd.Services.Identity
         public async Task SendAsync(object recipientId, object command, TimeSpan? timeout = null, bool fireAndForget = false,
             CancellationToken token = default)
         {
-            using var context = Enter(await Caller());
+            using var context = Enter(await Door());
             await commandBus.SendAsync(recipientId, command, timeout, fireAndForget, token);
         }
 
@@ -111,7 +112,7 @@ namespace MicroPlumberd.Services.Identity
             bool fireAndForget = true,
             CancellationToken token = default)
         {
-            using var context = Enter(await Caller());
+            using var context = Enter(await Door());
             await commandBus.QueueAsync(recipientId, command, timeout, fireAndForget, token);
         }
 

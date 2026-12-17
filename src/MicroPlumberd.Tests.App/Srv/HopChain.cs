@@ -52,6 +52,14 @@ public partial class HopChainHandler(ICommandBus bus, IPlumber plumber)
         HandlerStepLog.Write(id, new HandlerStep($"{what}:{OperationContext.Current?.GetHop()}", Guid.Empty));
 }
 
+/// <summary>A scoped processor: it reacts to <see cref="HopPinged"/> by sending <see cref="HopProcessed"/> on its scope's bus,
+/// to the recipient <c>{key}/scoped</c>.</summary>
+[EventHandler]
+public partial class HopScopedProcessor(ICommandBus bus)
+{
+    private Task Given(Metadata m, HopPinged ev) => bus.SendAsync($"{ev.Key}/scoped", new HopProcessed());
+}
+
 /// <summary>A processor: it reacts to <see cref="HopPinged"/> by sending <see cref="HopProcessed"/> through a rented bus.</summary>
 [EventHandler]
 public partial class HopProcessor(ICommandBusPool pool)

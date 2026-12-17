@@ -83,7 +83,7 @@ internal sealed class DirectHandlerInvocationCommandBus(ICommandBus storeBus, IS
         if (IdDuckTyping.Instance.GetId(command) is Guid id)
             context.SetCorrelationId(context.GetCorrelationId() ?? id).SetCausationId(id);
 
-        await using var scope = services.CreateAsyncScope();
+        await using var scope = services.CreateHandlerScope();
         var handler = (ICommandHandler)scope.ServiceProvider.GetRequiredService(typeof(ICommandHandler<>).MakeGenericType(command.GetType()));
         await handler.Execute(recipientId.ToString()!, command);
     }

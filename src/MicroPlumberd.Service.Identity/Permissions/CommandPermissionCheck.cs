@@ -8,8 +8,8 @@ namespace MicroPlumberd.Services.Identity.Permissions;
 /// code 403 whose message is the permission id.
 /// </summary>
 /// <remarks>
-/// Checked: a user id is in the operation context AND the command's hop is 0 (sent from a door). A command sent while
-/// another is handled, or by an event handler, has hop 1 or more: that is the system acting, not checked.
+/// A command sent while a command or an event is being handled is internal: Hop = the handled one's + 1; only Hop 0 is
+/// checked, and only when a user is in the operation context.
 /// </remarks>
 internal sealed class CommandPermissionCheck(EffectivePermissionsModel permissions) : ICommandHandlerCheck
 {

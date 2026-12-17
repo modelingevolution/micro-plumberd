@@ -10,7 +10,7 @@ internal class CommandHandlerCore<TCommand>(IServiceProvider serviceProvider) : 
 {
     public async Task<object> Handle(CommandEnvelope<TCommand> request)
     {
-        await using var sp = serviceProvider.CreateAsyncScope();
+        await using var sp = serviceProvider.CreateHandlerScope();
 
         var ch = sp.ServiceProvider.GetRequiredService<ICommandHandler<TCommand>>();
         try

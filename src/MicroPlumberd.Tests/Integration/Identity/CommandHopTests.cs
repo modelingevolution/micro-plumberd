@@ -73,14 +73,40 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
     [Fact]
     public async Task AProcessorsSend_IsHop1_AndRuns_ThoughTheEventCarriesAUserWhoDoesNotHoldIt()
     {
-        var (host, bus) = await Start<HopPing>(s => s.AddSingletonEventHandler<HopProcessor>());
+        var (host, bus) = await Start<HopPing>(s =>
+        {
+            s.AddSingletonEventHandler<HopProcessor>();
+            s.AddScopedEventHandler<HopScopedProcessor>();
+        });
         using var disposeHost = host;
         var recipient = Guid.NewGuid().ToString();
 
         await bus.SendAsync(recipient, new HopPing());
 
-        await Until(() => HandlerStepLog.ReadWhat(recipient).Length > 0);
-        HandlerStepLog.ReadWhat(recipient).Should().Equal("processed:1");
+        await Until(() => HandlerStepLog.ReadWhat(recipient).Length > 0 && HandlerStepLog.ReadWhat($"{recipient}/scoped").Length > 0);
+        HandlerStepLog.ReadWhat(recipient).Should().Equal(new[] { "processed:1" }, "the rented bus keeps the event's context");
+        HandlerStepLog.ReadWhat($"{recipient}/scoped").Should().Equal(new[] { "processed:1" }, "a scoped event handler's bus keeps it too");
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task ADoorSend_MadeInsideTheAsyncFlowOfAHandler_IsHop0_AndChecked()
+    {
+        var (host, bus) = await Start<HopOne>();
+        using var disposeHost = host;
+        var recipient = Guid.NewGuid().ToString();
+
+        // As when a read model's Given notifies a circuit's view-model, which sends on the circuit's bus: the ambient
+        // context is a handler's (hop 0, some user), the bus is a door's.
+        using (var handled = OperationContext.GetOrCreate(Flow.EventHandler))
+        {
+            handled.Context.SetUserId(UserIdentifier.New().ToString()).SetHop(0);
+            var refused = await bus.Invoking(b => b.SendAsync(recipient, new HopThree()))
+                .Should().ThrowAsync<FaultException>();
+            refused.Which.Code.Should().Be(403);
+        }
+
+        HandlerStepLog.ReadWhat(recipient).Should().BeEmpty();
         await host.StopAsync();
     }
 
