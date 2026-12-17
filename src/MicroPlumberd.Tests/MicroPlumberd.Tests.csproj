@@ -71,6 +71,7 @@
 
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Unit\Identity\permissions.yaml" />
   </ItemGroup>
 
 </Project>

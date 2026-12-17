@@ -13,6 +13,8 @@ class EventHandlerStarter<THandler>(PlumberEngine plumber) : IEventHandlerStarte
     private FromRelativeStreamPosition _relativeStartPosition;
     private bool _persistently;
     private MergeSource _mergeSource;
+    /// <inheritdoc/>
+    public Type HandlerType => typeof(THandler);
     /// <summary>
     /// Starts the event handler subscription with the configured settings.
     /// </summary>

@@ -18,6 +18,8 @@ using MicroPlumberd.Utils;
 using static CorrelationModel;
 
 [assembly: InternalsVisibleTo("MicroPlumberd.Tests")]
+// Permission discovery (epic 169) reads the registered command handlers and event handlers.
+[assembly: InternalsVisibleTo("MicroPlumberd.Services.Identity")]
 
 /// <summary>
 /// Provides a fluent API for building and configuring correlation models that track command and event relationships.

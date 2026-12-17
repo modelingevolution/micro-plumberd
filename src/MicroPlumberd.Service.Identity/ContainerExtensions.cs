@@ -2,8 +2,10 @@
 using System.Collections.Generic;
 using System.ComponentModel.Design;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
 using MicroPlumberd.Services;
 using Microsoft.AspNetCore.Identity;
@@ -68,6 +70,25 @@ namespace MicroPlumberd.Services.Identity
             // Register stores
             return container;
 
+        }
+
+        /// <summary>
+        /// Adds the app's permission tree (epic 169): at startup the tree is built from the registered command
+        /// handlers (Write) and event handlers (Read) and the <c>permissions.yaml</c> embedded in
+        /// <paramref name="appAssembly"/>, and appended to the stream <c>PermissionTree-{assembly name}</c> if it changed.
+        /// Names come from the app's <c>Permissions.resx</c>.
+        /// </summary>
+        /// <param name="services">The service collection to add services to.</param>
+        /// <param name="appAssembly">The app's assembly, holding <c>permissions.yaml</c> and <c>Permissions.resx</c>.</param>
+        /// <returns>The service collection for method chaining.</returns>
+        public static IServiceCollection AddPermissionTree(this IServiceCollection services, Assembly appAssembly)
+        {
+            services.AddLocalization();
+            services.AddSingleton(new PermissionTreeSource(appAssembly));
+            services.AddSingleton<PermissionNames>();
+            services.AddSingletonEventHandler<PermissionTreeModel>();
+            services.AddHostedService<PermissionTreeWriter>();
+            return services;
         }
 
         /// <summary>

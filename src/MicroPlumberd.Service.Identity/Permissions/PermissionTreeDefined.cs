@@ -1,0 +1,57 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MicroPlumberd.Services.Identity.Permissions;
+
+/// <summary>
+/// Read: a read model, shown with a Read tick. Write: a command, shown with a Write tick.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PermissionKind>))]
+public enum PermissionKind
+{
+    /// <summary>A read model.</summary>
+    Read,
+    /// <summary>A command.</summary>
+    Write
+}
+
+/// <summary>
+/// The app's whole permission tree, appended at startup to the stream <c>PermissionTree-{app assembly name}</c>
+/// when it differs from the last one there, or there is none (epic 169 README § "At startup the tree is written").
+/// </summary>
+[OutputStream(PermissionTreeStream.Category)]
+public sealed record PermissionTreeDefined
+{
+    /// <summary>The top groups, in the order of <c>permissions.yaml</c>.</summary>
+    public required IReadOnlyList<PermissionGroupNode> Groups { get; init; }
+
+    /// <summary>The permissions <c>permissions.yaml</c> does not place: they sit at the root.</summary>
+    public required IReadOnlyList<PermissionNode> Permissions { get; init; }
+
+    /// <summary>True when both trees have the same groups, order and permissions.</summary>
+    public bool IsSameTreeAs(PermissionTreeDefined other) =>
+        JsonSerializer.Serialize(this) == JsonSerializer.Serialize(other);
+}
+
+/// <summary>A group of the permission tree with its sub-groups and permissions, in file order.</summary>
+public sealed record PermissionGroupNode
+{
+    /// <summary>The group id from <c>permissions.yaml</c>.</summary>
+    public required PermissionGroupId Group { get; init; }
+
+    /// <summary>The sub-groups.</summary>
+    public required IReadOnlyList<PermissionGroupNode> Groups { get; init; }
+
+    /// <summary>The permissions placed in this group.</summary>
+    public required IReadOnlyList<PermissionNode> Permissions { get; init; }
+}
+
+/// <summary>A permission of the tree.</summary>
+public sealed record PermissionNode
+{
+    /// <summary>The full type name of the command or read model.</summary>
+    public required PermissionId Permission { get; init; }
+
+    /// <summary>Read for a read model, Write for a command.</summary>
+    public required PermissionKind Kind { get; init; }
+}

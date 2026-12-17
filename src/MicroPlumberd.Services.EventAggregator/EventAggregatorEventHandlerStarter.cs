@@ -22,6 +22,8 @@ class EventAggregatorEventHandlerStarter<THandler, TId> : IEventHandlerStarter
     private IServiceScope? _scope;
     private readonly List<IDisposable> _subscriptions = new();
 
+    public Type HandlerType => typeof(THandler);
+
     public EventAggregatorEventHandlerStarter(
         IServiceProvider serviceProvider,
         PlumberEngine plumber,

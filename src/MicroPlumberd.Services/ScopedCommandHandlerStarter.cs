@@ -87,6 +87,9 @@ class EventStateHandlerStarter<THandler>(IPlumber plumber) : IEventHandlerStarte
     private FromRelativeStreamPosition _relativeStartPosition;
 
     /// <inheritdoc/>
+    public Type HandlerType => typeof(THandler);
+
+    /// <inheritdoc/>
     public async Task Start(CancellationToken stoppingToken)
     {
         await plumber.SubscribeStateEventHandler<THandler>(start:_relativeStartPosition, token: stoppingToken);

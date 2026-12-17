@@ -11,6 +11,10 @@ interface IEventHandlerStarter
     /// <param name="stoppingToken">A cancellation token to stop the subscription.</param>
     /// <returns>A task representing the asynchronous start operation.</returns>
     Task Start(CancellationToken stoppingToken);
+    /// <summary>
+    /// Gets the type of the event handler (the read model or processor) this starter subscribes.
+    /// </summary>
+    Type HandlerType { get; }
 }
 /// <summary>
 /// Defines a contract for providing command handler startup metadata.
