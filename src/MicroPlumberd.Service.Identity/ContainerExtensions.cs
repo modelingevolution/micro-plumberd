@@ -82,6 +82,8 @@ namespace MicroPlumberd.Services.Identity
             services.AddSingleton(new PermissionTreeSource(appAssembly));
             services.AddSingleton<PermissionNames>();
             services.AddSingletonEventHandler<PermissionTreeModel>();
+            services.AddSingleton(sp => new AppPermissionTree(sp.GetRequiredService<PermissionTreeSource>(),
+                sp.GetServices<ICommandHandlerStarter>(), sp.GetServices<IEventHandlerStarter>()));
             services.AddHostedService<PermissionTreeWriter>();
             services.AddScopedCommandHandler<RoleGrantsCommandHandler>();
             services.AddSingletonEventHandler<RoleGrantsModel>();
