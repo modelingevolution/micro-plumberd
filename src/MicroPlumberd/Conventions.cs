@@ -680,8 +680,7 @@ public static class MetadataExtensions
     /// <summary>The hop a command was sent with: 0 from a door, the parent's hop + 1 from a handler. Null on a command
     /// stored before hops existed.</summary>
     public static int? Hop(this Metadata m) =>
-        m.Data.ValueKind == System.Text.Json.JsonValueKind.Object
-        && m.Data.TryGetProperty("Hop", out var v) && v.TryGetInt32(out var hop) ? hop : null;
+        m.Data.TryGetProperty("Hop", out var v) && v.TryGetInt32(out var hop) ? hop : null;
 
     /// <summary>
     /// Extracts the causation ID from metadata.

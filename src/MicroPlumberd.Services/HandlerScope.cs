@@ -7,8 +7,8 @@ namespace MicroPlumberd.Services;
 /// is: the send keeps the handled command's or event's operation context (hop + 1, its user). Any other scope (a circuit,
 /// a request, an app's own) is a door: its send starts a context of its own (hop 0). With a singleton bus
 /// (<c>scopedCommandBus: false</c>) there is no door scope: the one bus keeps an ambient context, as it always did.
-/// A handler sends its internal commands on the bus of its own scope (constructor-injected); a bus from a scope the
-/// handler opens itself is a door.
+/// Known limit: a send from a scope a handler opens itself is not recognised as internal; on the direct path inside a
+/// request it is checked as the request's user. A handler sends on its own (constructor-injected) bus.
 /// </summary>
 public sealed class HandlerScope
 {
@@ -21,10 +21,10 @@ public sealed class HandlerScope
 }
 
 /// <summary>Creates the scope a handler runs in.</summary>
-public static class HandlerScopeExtensions
+internal static class HandlerScopeExtensions
 {
     /// <summary>A new scope marked as a handler's (<see cref="HandlerScope.IsHandler"/>).</summary>
-    public static AsyncServiceScope CreateHandlerScope(this IServiceProvider services)
+    internal static AsyncServiceScope CreateHandlerScope(this IServiceProvider services)
     {
         var scope = services.CreateAsyncScope();
         scope.ServiceProvider.GetService<HandlerScope>()?.Mark();   // registered by AddPlumberd, with the decorator that reads it
