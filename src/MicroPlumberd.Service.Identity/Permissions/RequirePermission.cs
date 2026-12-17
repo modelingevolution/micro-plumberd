@@ -8,7 +8,8 @@ namespace MicroPlumberd.Services.Identity.Permissions;
 /// <summary>
 /// An ASP.NET authorization requirement: the caller may use <see cref="Permission"/>, as the request's
 /// <see cref="IPermissionContext"/> answers. It is its own handler, so ASP.NET's pass-through handler evaluates it and
-/// nothing needs registering. Not granted: 403 for a signed-in caller, 401 for an anonymous one (ASP.NET's own answers).
+/// nothing needs registering. An endpoint's own policy replaces the application's fallback policy on that endpoint; an
+/// anonymous caller is refused because <see cref="IPermissionContext"/> grants nobody without a user.
 /// </summary>
 public sealed class PermissionRequirement(PermissionId permission) : AuthorizationHandler<PermissionRequirement>, IAuthorizationRequirement
 {
