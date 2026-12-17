@@ -70,7 +70,7 @@ public class Program
             return null;
         },
         // The UI's commands are sent from Blazor components: without this flow the user above is never asked for,
-        // and commands carry no user (observed 2026-12-17, epic 169 happy path 3).
+        // and commands carry no user.
         _ => new ValueTask<Flow>(Flow.Component));
 
         // The permission tree from this app's handlers, permissions.yaml and Permissions.resx,

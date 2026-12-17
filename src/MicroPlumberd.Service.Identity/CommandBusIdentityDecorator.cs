@@ -57,7 +57,7 @@ namespace MicroPlumberd.Services.Identity
 
         /// <summary>
         /// Enters the operation context in the sending method itself. Synchronous on purpose: a context set inside an
-        /// awaited helper is undone when the helper returns, and the commands carried no user (observed 2026-12-17).
+        /// awaited helper is undone when the helper returns.
         /// </summary>
         private static OperationContext.ContextScope Enter((Flow Flow, string? User) caller)
         {
