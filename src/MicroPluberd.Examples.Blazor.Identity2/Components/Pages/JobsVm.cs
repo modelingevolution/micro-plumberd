@@ -10,13 +10,19 @@ namespace MicroPluberd.Examples.Blazor.Identity2.Components.Pages;
 /// The jobs page: the jobs panel, shown when the user may read the jobs, and the Start workflow key, disabled when
 /// the user may not send it (epic 169 happy path 4). Each page open starts one workflow id.
 /// </summary>
-public sealed class JobsVm
+public sealed class JobsVm : IUiCommandInvoker
 {
+    private readonly ICommandBus _bus;
+    private readonly IPermissionContext _permissions;
+    private readonly Guid _workflow = Guid.NewGuid();
+
     /// <summary>Creates the page over the circuit's bus and the user's permissions.</summary>
     public JobsVm(ICommandBus bus, IPermissionContext permissions, JobsPanelVm jobs)
     {
+        _bus = bus;
+        _permissions = permissions;
         Jobs = jobs;
-        Start = new RecipientCommandInvoker(bus, permissions, Guid.NewGuid()).Create<StartWorkflow, object>();
+        Start = this.Create<StartWorkflow, object>();
     }
 
     /// <summary>The jobs table's panel.</summary>
@@ -27,6 +33,16 @@ public sealed class JobsVm
 
     /// <summary>The Start workflow key pressed.</summary>
     public Task StartWorkflow() => Start.ExecuteAsync(new StartWorkflow { Name = "Fun" });
+
+    /// <summary>The signed-in user's permissions: the key carries the access of its command.</summary>
+    IPermissionContext IUiCommandInvoker.Permissions => _permissions;
+
+    /// <summary>Sends to the workflow of this page open, on the circuit's bus.</summary>
+    async Task<bool> IUiCommandInvoker.SendAsync<TCommand>(TCommand command)
+    {
+        await _bus.SendAsync(_workflow, command);
+        return true;
+    }
 }
 
 /// <summary>The jobs table's panel: it carries the access of the read model the table shows (README § "Read models: through the view model").</summary>
