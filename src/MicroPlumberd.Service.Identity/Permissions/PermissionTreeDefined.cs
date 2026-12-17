@@ -72,10 +72,11 @@ public sealed record PermissionGroupNode
         Permissions.Where(p => p.Kind == kind).Select(p => p.Permission)
             .Concat(Groups.SelectMany(g => g.PermissionsOf(kind)));
 
-    /// <summary>This group and the sub-groups down to the one that holds <paramref name="permission"/>; null when none does.</summary>
+    /// <summary>This group or the sub-group <paramref name="group"/> at any depth; null when neither is.</summary>
     internal PermissionGroupNode? Find(PermissionGroupId group) =>
         Group == group ? this : Groups.Select(g => g.Find(group)).FirstOrDefault(g => g != null);
 
+    /// <summary>This group and the sub-groups down to <paramref name="group"/>; null when it is not under this one.</summary>
     internal IReadOnlyList<PermissionGroupNode>? PathTo(PermissionGroupId group)
     {
         if (Group == group)
@@ -86,6 +87,7 @@ public sealed record PermissionGroupNode
         return null;
     }
 
+    /// <summary>This group and the sub-groups down to the one that holds <paramref name="permission"/>; null when none does.</summary>
     internal IReadOnlyList<PermissionGroupNode>? PathTo(PermissionId permission)
     {
         if (Permissions.Any(p => p.Permission == permission))
