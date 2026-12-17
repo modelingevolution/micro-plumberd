@@ -1,11 +1,12 @@
 ﻿@using MicroPluberd.Examples.Blazor.Identity2.Components.Account.Shared
+@using MicroPlumberd.Services.Identity.Blazor.Components.Navigation
 <Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="[typeof(RolesList).Assembly]">
     <Found Context="routeData">
-        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+        <AccessRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized>
                 <RedirectToLogin />
             </NotAuthorized>
-        </AuthorizeRouteView>
+        </AccessRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>

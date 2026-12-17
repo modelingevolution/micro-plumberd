@@ -1,11 +1,14 @@
 ﻿@implements IDisposable
 
 @inject NavigationManager NavigationManager
+@inject NavMenuVm Vm
 
 <MudNavMenu>
     <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
-    <MudNavLink Href="jobs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Add">Jobs Dashboard</MudNavLink>
-    
+    <AccessView Source="Vm.Jobs">
+        <MudNavLink Href="jobs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Add" data-testid="nav-jobs">Jobs Dashboard</MudNavLink>
+    </AccessView>
+
     <MudNavLink Href="weather" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.List">Weather</MudNavLink>
 
     <MudNavLink Href="auth" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Lock">Auth Required</MudNavLink>
@@ -14,9 +17,11 @@
             <AuthorizeView Roles="Administrator" Context="adminContext">
                 <Authorized>
                     <MudNavLink Href="admin" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AdminPanelSettings">Admin</MudNavLink>
-                    <MudNavLink Href="roles" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Security">Roles &amp; permissions</MudNavLink>
                 </Authorized>
             </AuthorizeView>
+            <AccessView Source="Vm.Roles">
+                <MudNavLink Href="roles" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Security" data-testid="nav-roles">Roles &amp; permissions</MudNavLink>
+            </AccessView>
             <MudNavLink Href="Account/Manage" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Person">@context.User.Identity?.Name</MudNavLink>
             <form action="Account/Logout" method="post">
                 <AntiforgeryToken />
