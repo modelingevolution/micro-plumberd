@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using MicroPlumberd.Services.Identity.Aggregates;
 using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.ReadModels;
@@ -210,7 +210,7 @@ public class IdentityInitializerService : BackgroundService
     private async Task GrantAllGroupsAsync(IIdentitySeedContext ctx, GrantAllGroupsStep step)
     {
         var role = await ctx.RoleManager.FindByNameAsync(step.Role);
-        await (_allGroups ?? throw new InvalidOperationException("GrantAllGroups needs AddPermissionTree."))
+        await _allGroups!
             .GrantAll(RoleIdentifier.Parse(role!.Id));
     }
 

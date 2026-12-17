@@ -1,4 +1,5 @@
-﻿using MicroPluberd.Examples.Blazor.Identity2.Components.Pages;
+using System.Security.Claims;
+using MicroPluberd.Examples.Blazor.Identity2.Components.Pages;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Identity;
@@ -63,10 +64,13 @@ public class Program
             .AddScopedCommandHandler<StartWorkflowHandler>()
             .AddSingletonCommandHandler<CompleteWorkflowHandler>();
 
-        // Commands carry the user of the circuit that sends them; a send outside a circuit (cron, a hosted service) carries none.
+        // Commands and access carry the user of the circuit; before the circuit (prerender, a full page load) the request's
+        // user; outside both (cron, a hosted service) none. The circuit first: a request seen from a circuit may be stale.
+        builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<CircuitUser>();
         builder.Services.AddScoped<CircuitHandler, CircuitUserHandler>();
-        builder.Services.AddPlumberdIdentity((sp, _) => Task.FromResult(sp.GetRequiredService<CircuitUser>().UserId!));
+        builder.Services.AddPlumberdIdentity((sp, _) => Task.FromResult((sp.GetRequiredService<CircuitUser>().UserId
+            ?? sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier))!));
 
         // The permission tree from this app's handlers, permissions.yaml and Permissions.resx,
         // and the role-permissions page (/roles/{Id}/permissions).

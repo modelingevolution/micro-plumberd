@@ -12,7 +12,7 @@ internal sealed class PermissionContext(EffectivePermissionsModel permissions, I
     /// authentication state that is already set when the circuit starts, so the task has completed.
     /// </remarks>
     public Access For(PermissionId permission) =>
-        auth.GetCurrentUserId().GetAwaiter().GetResult() is { Length: > 0 } user
+        auth.GetCurrentUserId().GetAwaiter().GetResult() is { } user
             ? permissions.For(UserIdentifier.Parse(user), permission)
             : default;
 }
