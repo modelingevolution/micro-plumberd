@@ -15,6 +15,7 @@ using MicroPluberd.Examples.Blazor.Identity2.Components.SampleLogic;
 using MicroPlumberd.Services.Cron;
 using MicroPlumberd.Services.Identity.Blazor;
 using MicroPlumberd.Services.Identity.Blazor.Components;
+using MicroPlumberd.Services.Identity.Blazor.Components.Roles;
 
 namespace MicroPluberd.Examples.Blazor.Identity2;
 
