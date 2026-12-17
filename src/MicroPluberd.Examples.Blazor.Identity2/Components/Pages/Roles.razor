@@ -1,0 +1,8 @@
+@page "/roles"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Administrator")]
+
+<PageTitle>Roles &amp; permissions</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">Roles &amp; permissions</MudText>
+<RolesList />

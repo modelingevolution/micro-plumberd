@@ -64,7 +64,7 @@ namespace MicroPlumberd.Services.Identity
         }
 
         /// <summary>
-        /// Adds the app's permission tree (epic 169): at startup the tree is built from the registered command
+        /// Adds the app's permission tree: at startup the tree is built from the registered command
         /// handlers (Write) and event handlers (Read) and the <c>permissions.yaml</c> embedded in
         /// <paramref name="appAssembly"/>, and appended to the stream <c>PermissionTree-{assembly name}</c> if it changed.
         /// Names come from the app's <c>Permissions.resx</c>.

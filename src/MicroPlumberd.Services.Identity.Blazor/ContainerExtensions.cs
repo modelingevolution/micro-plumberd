@@ -7,7 +7,7 @@ namespace MicroPlumberd.Services.Identity.Blazor;
 public static class ContainerExtensions
 {
     /// <summary>
-    /// Adds the role-permissions page (<c>/roles/{Id}/permissions</c>, epic 169). Needs
+    /// Adds the role-permissions page (<c>/roles/{Id}/permissions</c>). Needs
     /// <c>AddPermissionTree</c> and <c>AddPlumberdIdentity</c> from MicroPlumberd.Services.Identity.
     /// </summary>
     public static IServiceCollection AddRolePermissionsPage(this IServiceCollection services) =>

@@ -1,10 +1,10 @@
 @page "/roles/{Id}/permissions"
 @inject RolePermissionsVm Vm
 
-@* epic 169: the stored permission tree of the app for one role; mockups role-permissions-*.html *@
 <Observable Source="Vm">
     <PageTitle>@Vm.RoleName · Permissions</PageTitle>
     <MudStack Spacing="4">
+        <MudBreadcrumbs Items="Crumbs" Class="pa-0" data-testid="role-permissions-crumbs" />
         <MudText Typo="Typo.h5" data-testid="role-permissions-title">@Vm.RoleName · Permissions</MudText>
         <MudSimpleTable Dense="true" Hover="true" Outlined="true" data-testid="permission-tree">
             <colgroup>
@@ -33,6 +33,14 @@
 
 @code {
     [Parameter] public string Id { get; set; } = string.Empty;
+
+    private List<BreadcrumbItem> Crumbs =>
+    [
+        new("Administration", href: null, disabled: true),
+        new("Roles & permissions", href: "roles"),
+        new(Vm.RoleName, href: null, disabled: true),
+        new("Permissions", href: null, disabled: true)
+    ];
 
     protected override void OnParametersSet() => Vm.Open(RoleIdentifier.Parse(Id));
 }

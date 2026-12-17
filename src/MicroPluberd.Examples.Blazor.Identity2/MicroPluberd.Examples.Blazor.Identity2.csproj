@@ -15,7 +15,7 @@
 
 
   <ItemGroup>
-    <!-- epic 169: the permission tree's groups; read at startup by AddPermissionTree -->
+    <!-- The permission tree's groups; read at startup by AddPermissionTree -->
     <EmbeddedResource Include="permissions.yaml" />
   </ItemGroup>
 
