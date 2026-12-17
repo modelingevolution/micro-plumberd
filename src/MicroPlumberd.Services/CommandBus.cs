@@ -169,7 +169,6 @@ internal class CommandBus : ICommandBus, IEventHandler
         if (!_handlers.TryAdd(retById, executionResults))
             throw new InvalidOperationException("This command is being executed.");
 
-        //Debug.WriteLine($"===> {SessionId} expects results from command id: {retById}, Context causation is: {InvocationContext.Current.CausactionId()}");
         
         CheckMapping(command);
         await _initialized.Value;
@@ -178,7 +177,7 @@ internal class CommandBus : ICommandBus, IEventHandler
 
         if (fireAndForget)
             return;
-        
+
         bool receivedReturn = await executionResults.IsReady.Task.WaitAsync(timeout ?? _plumber.Config.ServicesConfig().DefaultTimeout, token);
         if (!executionResults.IsSuccess)
         {

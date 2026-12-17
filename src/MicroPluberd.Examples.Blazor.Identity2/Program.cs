@@ -52,8 +52,6 @@ public class Program
             })
             .AddIdentityCookies();
 
-       
-        
         var connection = await GetEventStoreSettings(builder.Configuration);
         builder.Services.AddPlumberd(connection, ConfigurePlumberd, true)
             .AddCron()

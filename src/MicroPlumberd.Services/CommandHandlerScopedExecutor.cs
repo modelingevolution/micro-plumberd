@@ -319,7 +319,6 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
 
         var cmdStream = _serviceConventions.SessionOutStreamFromSessionIdConvention(sessionId);
         var cmdName = _serviceConventions.CommandNameConvention(command.GetType());
-        //var cmdId = m.CausationId() ?? m.EventId;//(command is IId id) ? id.Uuid : m.EventId;
         var id = IdDuckTyping.Instance.GetId(command);
         var cmdId = id is Guid g ? g : Guid.Parse(id.ToString());
 
