@@ -71,14 +71,15 @@ internal sealed class DirectHandlerInvocationCommandBus(ICommandBus storeBus, IS
 
     private async Task Invoke(object recipientId, object command)
     {
-        // The handler sees what the store path gives it (CommandHandlerService.Execute): the sender's values, the correlation
-        // the command starts when the sender has none, and the command as the causation. In a copy: the sender's context is unchanged.
+        // The handler sees a copy of the sender's context (its flow and values) with the correlation the command starts when the
+        // sender has none and the command as the causation, as the store path gives it; the sender's context is unchanged.
+        // A command whose id is not a Guid gets neither.
         var sender = OperationContext.Current;
         OperationContext.ClearContext();
-        var context = OperationContext.Create(Flow.CommandHandler);
+        using var copy = OperationContext.GetOrCreate(sender?.Flow ?? Flow.Component);
+        var context = copy.cx;
         if (sender != null) context.ImportFrom(sender);
-        using var _ = context.CreateScope();
-        if (IdDuckTyping.Instance.TryGetGuidId(command, out var id))
+        if (IdDuckTyping.Instance.GetId(command) is Guid id)
             context.SetCorrelationId(context.GetCorrelationId() ?? id).SetCausationId(id);
 
         await using var scope = services.CreateAsyncScope();

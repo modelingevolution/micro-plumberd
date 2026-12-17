@@ -142,6 +142,41 @@ public class PermissionCheckStoreTests(EventStoreServer eventStore) : IClassFixt
     }
 
     [Fact]
+    public async Task DirectCommandsWithAnIntIdOrNoId_SentByAHandler_Run()
+    {
+        var user = UserIdentifier.New();
+        using var host = Host.CreateDefaultBuilder()
+            .ConfigureServices(s =>
+            {
+                s.AddTestApp(eventStore.GetEventStoreSettings());
+                s.AddScopedCommandHandler<DirectChainHandler>();
+                s.AddScopedCommandHandler<DirectContextProbeHandler>();
+                s.AddPlumberdIdentity((_, _) => Task.FromResult(user.ToString()));
+                s.AddDataProtection();
+            })
+            .Build();
+        await host.StartAsync();
+        var plumber = host.Services.GetRequiredService<IPlumberInstance>();
+        var role = RoleIdentifier.New();
+        var grants = RoleAggregate.Create(role, "Clerk", "CLERK");
+        grants.Grant(PermissionId.Of<DirectIdlessChain>());
+        await plumber.SaveNew(grants);
+        var membership = AuthorizationUserAggregate.Create(user);
+        membership.AddRole(role);
+        await plumber.SaveNew(membership);
+        var permissions = host.Services.GetRequiredService<EffectivePermissionsModel>();
+        await Until(() => permissions.For(user, PermissionId.Of<DirectIdlessChain>()).IsGranted);
+        using var scope = host.Services.CreateScope();
+        var bus = scope.ServiceProvider.GetRequiredService<ICommandBus>();
+        var recipient = Guid.NewGuid().ToString();
+
+        await bus.SendAsync(recipient, new DirectIdlessChain());
+
+        HandlerStepLog.ReadWhat(recipient).Should().Equal("int id ran", "no id ran");
+        await host.StopAsync();
+    }
+
+    [Fact]
     public async Task TheAdministratorSeedGrant_IsAppendedOnce_AcrossTwoStarts()
     {
         for (var start = 0; start < 2; start++)
