@@ -410,7 +410,7 @@ class CommandHandlerScopedExecutor<THandler>(
     public override async Task Handle<TCommand>(Metadata m, TCommand command)
     {
 
-        await using var scope = plumber.Config.ServiceProvider.CreateAsyncScope();
+        await using var scope = plumber.Config.ServiceProvider.CreateHandlerScope();
         var ch = (ICommandHandler<TCommand>)scope.ServiceProvider.GetRequiredService(typeof(ICommandHandler<TCommand>));
 
         await OnHandle(ch, m, command);

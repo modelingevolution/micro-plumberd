@@ -38,6 +38,7 @@ class PersistentSubscriptionRunner(PlumberEngine plumber, KurrentDBPersistentSub
                context.SetCausationId(metadata.CausationId());
                context.SetCorrelationId(metadata.CorrelationId());
                context.SetUserId(metadata.UserId());
+               context.SetHop(0);
 
                 await model.Handle(metadata, ev);
                 await sub.Ack(e);

@@ -41,6 +41,20 @@ public static class StandardOperationContextExtensions
     internal static void OnEventHandlerEnd(OperationContext context) { }
 
     /// <summary>
+    /// Sets the hop of what this context is handling: 0 for a command sent from a door or for an event, the parent's
+    /// hop + 1 for a command sent while another is handled. A send made in this context gets this hop + 1.
+    /// </summary>
+    internal static OperationContext SetHop(this OperationContext context, int hop)
+    {
+        context.SetValue(OperationContextProperty.Hop, hop);
+        return context;
+    }
+
+    /// <summary>The hop of what this context is handling, or null: it handles nothing (a door), and its sends get hop 0.</summary>
+    public static int? GetHop(this OperationContext context) =>
+        context.TryGetValue<int>(OperationContextProperty.Hop, out var hop) ? hop : null;
+
+    /// <summary>
     /// Sets the correlation ID in the operation context.
     /// </summary>
     /// <param name="context">The operation context.</param>
@@ -158,6 +172,9 @@ public readonly record struct OperationContextProperty(string Name, bool IsMetad
     /// Standard property for user ID.
     /// </summary>
     public readonly static OperationContextProperty UserId = "UserId";
+
+    /// <summary>The hop of what the context is handling (not copied to event metadata; a command carries its own).</summary>
+    public readonly static OperationContextProperty Hop = new OperationContextProperty("Hop", false);
 
     /// <summary>
     /// Standard property for stream name (not included in metadata).
