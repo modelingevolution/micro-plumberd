@@ -21,7 +21,7 @@
     private async Task AddTestJob()
     {
         await srv.CreateBuilder("test-job-name " + DateTime.Now)
-            .WithCommand(new StartWorkflow() { Name = "Fun"}, Guid.NewGuid())
+            .WithCommand(new StartWorkflow { Name = "Fun" }, Guid.NewGuid())
             .WithIntervalSchedule(TimeSpan.FromSeconds(1))
             .Enable()
             .Create();
