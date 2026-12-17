@@ -39,15 +39,18 @@ namespace MicroPlumberd.Services.Identity.ReadModels
 
         // Observable collection for UI binding
         private readonly ObservableCollection<Role> _items = new();
+        private readonly ReadOnlyObservableCollection<Role> _readOnlyItems;
+
+        /// <summary>Creates the empty model; the subscription fills it.</summary>
+        public RolesModel() => _readOnlyItems = new(_items);
 
         // Lookup dictionary - direct references to the same Role objects
         private readonly ConcurrentDictionary<string, Role> _rolesByNormalizedName = new();
 
         /// <summary>
-        /// Gets the observable collection of roles for UI binding.
-        /// The underlying collection implements INotifyCollectionChanged.
+        /// The roles for UI binding: a role added, renamed (the item is replaced) or deleted raises CollectionChanged.
         /// </summary>
-        public IReadOnlyList<Role> Items => _items;
+        public ReadOnlyObservableCollection<Role> Items => _readOnlyItems;
 
         /// <summary>
         /// Gets all roles in the read model.
@@ -85,30 +88,21 @@ namespace MicroPlumberd.Services.Identity.ReadModels
             await Task.CompletedTask;
         }
 
-        private async Task Given(Metadata m, RoleNameChanged ev)
+        private Task Given(Metadata m, RoleNameChanged ev)
         {
             var roleId = m.StreamId<RoleIdentifier>();
+            if (!_rolesById.TryGetValue(roleId, out var old))
+                return Task.CompletedTask;
 
-            if (_rolesById.TryGetValue(roleId, out var role))
-            {
-                // Remove from old lookup
-                if (!string.IsNullOrEmpty(role.NormalizedName))
-                {
-                    _rolesByNormalizedName.TryRemove(role.NormalizedName, out _);
-                }
-
-                // Update the role
-                role.Name = ev.Name;
-                role.NormalizedName = ev.NormalizedName;
-
-                // Add to lookup with updated normalized name - same reference
-                if (!string.IsNullOrEmpty(ev.NormalizedName))
-                {
-                    _rolesByNormalizedName.TryAdd(ev.NormalizedName, role);
-                }
-            }
-
-            await Task.CompletedTask;
+            // Role raises no change of its own: a renamed role is a new item, so a bound list follows the rename.
+            var renamed = new Role { Id = old.Id, Name = ev.Name, NormalizedName = ev.NormalizedName, ConcurrencyStamp = old.ConcurrencyStamp };
+            _rolesById[roleId] = renamed;
+            _items[_items.IndexOf(old)] = renamed;
+            if (!string.IsNullOrEmpty(old.NormalizedName))
+                _rolesByNormalizedName.TryRemove(old.NormalizedName, out _);
+            if (!string.IsNullOrEmpty(ev.NormalizedName))
+                _rolesByNormalizedName.TryAdd(ev.NormalizedName, renamed);
+            return Task.CompletedTask;
         }
 
         private async Task Given(Metadata m, RoleDeleted ev)

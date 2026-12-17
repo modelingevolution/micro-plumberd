@@ -1,4 +1,7 @@
 using MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
+using MicroPlumberd.Services.Identity.Blazor.Components.Roles;
+using MicroPlumberd.Services.Identity.Roles;
+using MicroPlumberd.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroPlumberd.Services.Identity.Blazor;
@@ -12,4 +15,11 @@ public static class ContainerExtensions
     /// </summary>
     public static IServiceCollection AddRolePermissionsPage(this IServiceCollection services) =>
         services.AddScoped<RolePermissionsVm>();
+
+    /// <summary>
+    /// Adds the roles list (<see cref="RolesList"/>, its view-model per circuit) and the handler of its commands
+    /// (<see cref="RolesCommandHandler"/>: add, rename, delete through RoleManager). Needs <c>AddPlumberdIdentity</c>.
+    /// </summary>
+    public static IServiceCollection AddRolesList(this IServiceCollection services) =>
+        services.AddScoped<RolesListVm>().AddScopedCommandHandler<RolesCommandHandler>();
 }

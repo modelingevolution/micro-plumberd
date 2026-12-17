@@ -1,81 +1,30 @@
-@using Microsoft.AspNetCore.Identity
-@using MudBlazor
+@using ModelingEvolution.Observable.Blazor
 
-<MudDialog>
-    <DialogContent>
-        <MudStack Spacing="3">
-            <MudTextField @bind-Value="_roleName" Label="Role Name" Required="true"
-                          Variant="Variant.Outlined" />
-            @if (!string.IsNullOrEmpty(_errorMessage))
-            {
-                <MudAlert Severity="Severity.Error">@_errorMessage</MudAlert>
-            }
-        </MudStack>
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="Cancel">Cancel</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="_isSubmitting">
-            @(_isSubmitting ? "Saving..." : "Save")
-        </MudButton>
-    </DialogActions>
-</MudDialog>
+<Observable Source="Vm">
+    <MudDialog @bind-Visible="Vm.Asking">
+        <TitleContent><MudText Typo="Typo.h6">Edit Role</MudText></TitleContent>
+        <DialogContent>
+            <Observable Source="Vm.Save" Context="save">
+                <MudStack Spacing="3">
+                    <MudTextField @bind-Value="Vm.Name" Label="Role Name" Required="true" Variant="Variant.Outlined" />
+                    @if ((save.Fault?.Reason ?? save.Invalid?.ErrorMessage) is { } error)
+                    {
+                        <MudAlert Severity="Severity.Error">@error</MudAlert>
+                    }
+                </MudStack>
+            </Observable>
+        </DialogContent>
+        <DialogActions>
+            <MudButton OnClick="Vm.Cancel">Cancel</MudButton>
+            <Observable Source="Vm.Save" Context="save">
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" @attributes="save.Bind(Vm.Confirm)">
+                    @(save.IsExecuting ? "Saving..." : "Save")
+                </MudButton>
+            </Observable>
+        </DialogActions>
+    </MudDialog>
+</Observable>
 
 @code {
-    [CascadingParameter]
-    private IMudDialogInstance MudDialog { get; set; } = default!;
-
-    [Parameter] public RoleManager<Role> RoleManager { get; set; } = default!;
-    [Parameter] public Role Role { get; set; } = default!;
-
-    private string _roleName = string.Empty;
-    private bool _isSubmitting;
-    private string? _errorMessage;
-
-    protected override void OnInitialized()
-    {
-        _roleName = Role.Name ?? string.Empty;
-    }
-
-    private void Cancel() => MudDialog.Cancel();
-
-    private async Task Submit()
-    {
-        if (string.IsNullOrWhiteSpace(_roleName))
-        {
-            _errorMessage = "Role name is required";
-            return;
-        }
-
-        _isSubmitting = true;
-        _errorMessage = null;
-
-        try
-        {
-            var role = await RoleManager.FindByIdAsync(Role.Id);
-            if (role == null)
-            {
-                _errorMessage = "Role not found";
-                return;
-            }
-
-            role.Name = _roleName;
-            var result = await RoleManager.UpdateAsync(role);
-
-            if (!result.Succeeded)
-            {
-                _errorMessage = string.Join(", ", result.Errors.Select(e => e.Description));
-                return;
-            }
-
-            MudDialog.Close(DialogResult.Ok(role));
-        }
-        catch (Exception ex)
-        {
-            _errorMessage = ex.Message;
-        }
-        finally
-        {
-            _isSubmitting = false;
-        }
-    }
+    [Parameter, EditorRequired] public RenameRoleVm Vm { get; set; } = default!;
 }

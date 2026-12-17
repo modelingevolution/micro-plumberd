@@ -1,69 +1,51 @@
-@using Microsoft.AspNetCore.Identity
-@inject RoleManager<Role> RoleManager
-@inject RolesModel RolesModel
-@inject IDialogService DialogService
+@using ModelingEvolution.Observable.Blazor
 
 <MudStack Spacing="4">
     <MudStack Row="true" Spacing="2">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="ShowAddRoleDialog">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="Vm.Add.Open"
+                   data-testid="add-role">
             Add Role
         </MudButton>
     </MudStack>
 
-    @if (!RolesModel.Items.Any())
-    {
-        <MudAlert Severity="Severity.Info">No roles found.</MudAlert>
-    }
-    else
-    {
-        <MudTable Items="@RolesModel.Items" Hover="true" Striped="true" Dense="true">
-            <HeaderContent>
-                <MudTh>Role Name</MudTh>
-                <MudTh>Actions</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="Role Name">
-                    <MudChip T="string" Color="@(context.Name == "Admin" ? Color.Primary : Color.Default)">
-                        @context.Name
-                    </MudChip>
-                </MudTd>
-                <MudTd DataLabel="Actions">
-                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Href="@($"roles/{context.Id}/permissions")"
-                               data-testid="role-permissions">Permissions</MudButton>
-                    <MudTooltip Text="Edit Role">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Default"
-                                       OnClick="() => ShowEditDialog(context)" />
-                    </MudTooltip>
-                    <MudTooltip Text="Delete Role">
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Default"
-                                       OnClick="() => ShowDeleteDialog(context)"
-                                       Disabled="@(context.Name == "Admin")" />
-                    </MudTooltip>
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-    }
+    <Observable Source="Vm.Rows" Context="rows">
+        @if (rows.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info">No roles found.</MudAlert>
+        }
+        else
+        {
+            <MudTable Items="@rows" Hover="true" Striped="true" Dense="true">
+                <HeaderContent>
+                    <MudTh>Role Name</MudTh>
+                    <MudTh>Actions</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Role Name">
+                        <MudChip T="string" Color="Color.Default">@context.Name</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Actions">
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Href="@context.PermissionsHref"
+                                   data-testid="role-permissions">Permissions</MudButton>
+                        <MudTooltip Text="Edit Role">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Default"
+                                           OnClick="context.Rename" data-testid="edit-role" />
+                        </MudTooltip>
+                        <MudTooltip Text="Delete Role">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Default"
+                                           OnClick="context.Delete" data-testid="delete-role" />
+                        </MudTooltip>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </Observable>
 </MudStack>
 
+<AddRoleDialog Vm="Vm.Add" />
+<EditRoleDialog Vm="Vm.Rename" />
+<DeleteRoleDialog Vm="Vm.Delete" />
+
 @code {
-    [Parameter]
-    public EventCallback OnRoleChanged { get; set; }
-
-    private Task ShowAddRoleDialog() =>
-        ShowDialog<AddRoleDialog>("Add Role", new DialogParameters<AddRoleDialog> { { x => x.RoleManager, RoleManager } });
-
-    private Task ShowEditDialog(Role role) =>
-        ShowDialog<EditRoleDialog>("Edit Role", new DialogParameters<EditRoleDialog> { { x => x.RoleManager, RoleManager }, { x => x.Role, role } });
-
-    private Task ShowDeleteDialog(Role role) =>
-        ShowDialog<DeleteRoleDialog>("Delete Role", new DialogParameters<DeleteRoleDialog> { { x => x.RoleManager, RoleManager }, { x => x.Role, role } });
-
-    private async Task ShowDialog<TDialog>(string title, DialogParameters parameters) where TDialog : IComponent
-    {
-        var dialog = await DialogService.ShowAsync<TDialog>(title, parameters);
-        var result = await dialog.Result;
-
-        if (!result!.Canceled)
-            await OnRoleChanged.InvokeAsync();
-    }
+    [Parameter, EditorRequired] public RolesListVm Vm { get; set; } = default!;
 }

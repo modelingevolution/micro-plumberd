@@ -66,9 +66,10 @@ public class Program
         builder.Services.AddPlumberdIdentity((sp, _) => Task.FromResult(sp.GetRequiredService<CircuitUser>().UserId!));
 
         // The permission tree from this app's handlers, permissions.yaml and Permissions.resx,
-        // and the role-permissions page (/roles/{Id}/permissions).
+        // the role-permissions page (/roles/{Id}/permissions) and the roles list with its commands.
         builder.Services.AddPermissionTree(typeof(Program).Assembly)
-            .AddRolePermissionsPage();
+            .AddRolePermissionsPage()
+            .AddRolesList();
 
         // The jobs page's view-models; transient, so the access they read is the user's at each page open.
         builder.Services.AddTransient<JobsVm>().AddTransient<JobsPanelVm>();
