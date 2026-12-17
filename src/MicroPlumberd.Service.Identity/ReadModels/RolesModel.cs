@@ -1,9 +1,6 @@
 ﻿using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
-using System.Threading.Tasks;
-using MicroPlumberd;
 using MicroPlumberd.Services.Identity.Aggregates;
 
 namespace MicroPlumberd.Services.Identity.ReadModels
@@ -60,7 +57,7 @@ namespace MicroPlumberd.Services.Identity.ReadModels
 
         #region Event Handlers
 
-        private async Task Given(Metadata m, RoleCreated ev)
+        private Task Given(Metadata m, RoleCreated ev)
         {
             // Create a new role object
             var roleId = m.StreamId<RoleIdentifier>();
@@ -85,7 +82,7 @@ namespace MicroPlumberd.Services.Identity.ReadModels
                 }
             }
 
-            await Task.CompletedTask;
+            return Task.CompletedTask;
         }
 
         private Task Given(Metadata m, RoleNameChanged ev)
@@ -105,7 +102,7 @@ namespace MicroPlumberd.Services.Identity.ReadModels
             return Task.CompletedTask;
         }
 
-        private async Task Given(Metadata m, RoleDeleted ev)
+        private Task Given(Metadata m, RoleDeleted ev)
         {
             var roleId = m.StreamId<RoleIdentifier>();
 
@@ -122,7 +119,7 @@ namespace MicroPlumberd.Services.Identity.ReadModels
                 }
             }
 
-            await Task.CompletedTask;
+            return Task.CompletedTask;
         }
 
         #endregion
