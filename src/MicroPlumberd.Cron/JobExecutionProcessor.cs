@@ -36,7 +36,9 @@ public static class Utils
 /// <summary>
 /// Processes job executions by managing job scheduling, dispatching, and lifecycle events.
 /// </summary>
+/// <remarks>A processor, not a permission: no row on an app's permissions page.</remarks>
 [EventHandler]
+[NoPermission]
 public partial class JobExecutionProcessor(IPlumberInstance plumber, IServiceProvider sp, JobDefinitionModel model, ILogger<JobExecutionProcessor> log) : IJobsScheduler
 {
     /// <inheritdoc/>

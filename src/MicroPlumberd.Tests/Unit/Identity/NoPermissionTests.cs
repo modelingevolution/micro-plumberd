@@ -1,5 +1,7 @@
 using FluentAssertions;
+using MicroPlumberd.Services.Cron;
 using MicroPlumberd.Services.Identity.Permissions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroPlumberd.Tests.Unit.Identity;
 
@@ -38,6 +40,20 @@ public class NoPermissionTests
             new StringReader("groups: []"));
 
         tree.Permissions.Select(p => p.Permission).Should().Equal(PermissionId.Of<UnplacedModel>());
+    }
+
+    [Fact]
+    public void AnAppUsingCron_HasCronsReadModelInItsTree_ButNotItsProcessor()
+    {
+        var services = new ServiceCollection();
+        services.AddTestApp(PermissionTestServices.NoStore);
+        services.AddCron();
+        using var sp = services.BuildServiceProvider();
+
+        var tree = sp.GetRequiredService<AppPermissionTree>().Build();
+
+        tree.Permissions.Select(p => p.Permission).Should().Contain(PermissionId.Of<JobDefinitionModel>())
+            .And.NotContain(PermissionId.Of<JobExecutionProcessor>());
     }
 
     [Fact]
