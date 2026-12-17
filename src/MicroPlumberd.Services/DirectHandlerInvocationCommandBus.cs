@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using MicroPlumberd.Utils;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroPlumberd.Services;
@@ -16,8 +17,8 @@ namespace MicroPlumberd.Services;
 /// <para>Whether a type declares the attribute is read by reflection once per command type; later sends are one lookup.</para>
 /// <para>Every direct command runs in a new dependency-injection scope, disposed when the handler returns: a singleton
 /// handler resolves to its one instance, a scoped handler to a new one.</para>
-/// <para>The handler runs under the sender's operation context, so the events it appends carry the sender's correlation,
-/// causation and user. Its exception reaches the sender as thrown. The call returns when the handler has returned: the
+/// <para>The handler runs under a copy of the sender's operation context, as on the store path: the events it appends carry the
+/// sender's user and correlation (the command's id when the sender has none), and the command's id as causation. Its exception reaches the sender as thrown. The call returns when the handler has returned: the
 /// handler takes no timeout and no token, so <c>timeout</c>, <c>fireAndForget</c> and <c>token</c> do not apply to it.</para>
 /// </remarks>
 /// <param name="storeBus">The bus that appends commands to the event store.</param>
@@ -70,6 +71,16 @@ internal sealed class DirectHandlerInvocationCommandBus(ICommandBus storeBus, IS
 
     private async Task Invoke(object recipientId, object command)
     {
+        // The handler sees what the store path gives it (CommandHandlerService.Execute): the sender's values, the correlation
+        // the command starts when the sender has none, and the command as the causation. In a copy: the sender's context is unchanged.
+        var sender = OperationContext.Current;
+        OperationContext.ClearContext();
+        var context = OperationContext.Create(Flow.CommandHandler);
+        if (sender != null) context.ImportFrom(sender);
+        using var _ = context.CreateScope();
+        if (IdDuckTyping.Instance.TryGetGuidId(command, out var id))
+            context.SetCorrelationId(context.GetCorrelationId() ?? id).SetCausationId(id);
+
         await using var scope = services.CreateAsyncScope();
         var handler = (ICommandHandler)scope.ServiceProvider.GetRequiredService(typeof(ICommandHandler<>).MakeGenericType(command.GetType()));
         await handler.Execute(recipientId.ToString()!, command);
