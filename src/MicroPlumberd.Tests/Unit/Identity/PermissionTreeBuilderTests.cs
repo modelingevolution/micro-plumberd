@@ -16,7 +16,7 @@ public class PermissionTreeBuilderTests
         services.AddTestApp(PermissionTestServices.NoStore);
         using var sp = services.BuildServiceProvider();
 
-        var tree = sp.Writer().BuildTree();
+        var tree = sp.GetRequiredService<AppPermissionTree>().Build();
 
         tree.Groups.Select(g => g.Group.Value).Should().Equal("Domain");
         var foo = tree.Groups[0].Groups.Should().ContainSingle().Subject;

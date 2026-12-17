@@ -203,6 +203,39 @@ public class PermissionCheckStoreTests(EventStoreServer eventStore) : IClassFixt
             new GroupGranted { Group = new PermissionGroupId("Domain"), Kind = PermissionKind.Write }]);
     }
 
+    [Fact]
+    public async Task TheAdministratorSeedGrant_AlsoGrantsThePermissionsAtTheRoot_OnceAcrossTwoStarts()
+    {
+        var user = UserIdentifier.New();
+        for (var start = 0; start < 2; start++)
+        {
+            using var host = SeededHost();
+            await host.StartAsync();
+            await host.Services.GetRequiredService<IdentityInitializerService>().Completed.WaitAsync(Cap);
+            using var scope = host.Services.CreateScope();
+            var administrator = await scope.ServiceProvider.GetRequiredService<RoleManager<Role>>().FindByNameAsync("Administrator");
+            var plumber = host.Services.GetRequiredService<IPlumberInstance>();
+            if (start == 0)
+            {
+                var membership = AuthorizationUserAggregate.Create(user);
+                membership.AddRole(RoleIdentifier.Parse(administrator!.Id));
+                await plumber.SaveNew(membership);
+                var permissions = host.Services.GetRequiredService<EffectivePermissionsModel>();
+                await Until(() => permissions.For(user, PermissionId.Of<RefineBoo>()).IsGranted);
+            }
+            else
+            {
+                var granted = new List<PermissionId>();
+                await foreach (var (ev, _) in plumber.ReadEventsOfType<PermissionGranted>($"Role-{administrator!.Id}"))
+                    granted.Add(ev.Permission);
+                granted.Should().OnlyHaveUniqueItems()
+                    .And.Contain([PermissionId.Of<RefineBoo>(), PermissionId.Of<ValidateBoo>()])
+                    .And.NotContain(PermissionId.Of<CreateBoo>(), "CreateBoo sits in a group the role already holds");
+            }
+            await host.StopAsync();
+        }
+    }
+
     private IHost SeededHost() =>
         Host.CreateDefaultBuilder()
             .ConfigureServices(s =>

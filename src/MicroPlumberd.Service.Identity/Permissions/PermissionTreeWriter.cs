@@ -8,23 +8,10 @@ namespace MicroPlumberd.Services.Identity.Permissions;
 /// <c>permissions.yaml</c>, and appends <see cref="PermissionTreeDefined"/> only if the tree differs from the last one
 /// in the app's stream, or there is none.
 /// </summary>
-internal sealed class PermissionTreeWriter(
-    IPlumberInstance plumber,
-    PermissionTreeSource app,
-    IEnumerable<ICommandHandlerStarter> commandHandlers,
-    IEnumerable<IEventHandlerStarter> eventHandlers) : BackgroundService
+internal sealed class PermissionTreeWriter(IPlumberInstance plumber, PermissionTreeSource app, AppPermissionTree tree)
+    : BackgroundService
 {
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) => WriteIfChanged(BuildTree(), stoppingToken);
-
-    /// <summary>The tree of the commands and read models registered in this app, grouped by its <c>permissions.yaml</c>.</summary>
-    internal PermissionTreeDefined BuildTree()
-    {
-        using var yaml = app.OpenPermissionsYaml();
-        return PermissionTreeBuilder.Build(
-            commandHandlers.SelectMany(x => x.CommandTypes),
-            eventHandlers.Select(x => x.HandlerType),
-            yaml);
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => WriteIfChanged(tree.Build(), stoppingToken);
 
     /// <summary>Appends <paramref name="tree"/> unless the last tree in the app's stream is the same.</summary>
     internal async Task WriteIfChanged(PermissionTreeDefined tree, CancellationToken token)
