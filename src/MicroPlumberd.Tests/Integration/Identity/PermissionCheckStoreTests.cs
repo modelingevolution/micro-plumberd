@@ -5,6 +5,7 @@ using MicroPlumberd.Services.Identity.Aggregates;
 using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Testing;
 using MicroPlumberd.Tests.App.Srv;
+using MicroPlumberd.Tests.App.WorkflowDomain;
 using MicroPlumberd.Tests.Unit.Identity;
 using MicroPlumberd.Tests.Utils;
 using Microsoft.AspNetCore.Identity;
@@ -60,6 +61,44 @@ public class PermissionCheckStoreTests(EventStoreServer eventStore) : IClassFixt
         await Until(() => permissions.For(user, PermissionId.Of<CreateBoo>()).IsGranted);
 
         await bus.SendAsync(Guid.NewGuid(), new CreateBoo { Name = "second" });
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task ACommandSentByAHandler_IsNotChecked_SoAUserHoldingOnlyTheOuterCommandRunsTheWorkflow()
+    {
+        var user = UserIdentifier.New();
+        using var host = Host.CreateDefaultBuilder()
+            .ConfigureServices(s =>
+            {
+                s.AddTestApp(eventStore.GetEventStoreSettings());
+                s.AddScopedCommandHandler<StartWorkflowHandler>();
+                s.AddSingletonCommandHandler<CompleteWorkflowHandler>();
+                s.AddPlumberdIdentity((_, _) => Task.FromResult(user.ToString()));
+                s.AddDataProtection();
+            })
+            .Build();
+        await host.StartAsync();
+        var plumber = host.Services.GetRequiredService<IPlumberInstance>();
+        var role = RoleIdentifier.New();
+        var grants = RoleAggregate.Create(role, "Clerk", "CLERK");
+        grants.Grant(PermissionId.Of<StartWorkflow>());
+        await plumber.SaveNew(grants);
+        var membership = AuthorizationUserAggregate.Create(user);
+        membership.AddRole(role);
+        await plumber.SaveNew(membership);
+        var permissions = host.Services.GetRequiredService<EffectivePermissionsModel>();
+        await Until(() => permissions.For(user, PermissionId.Of<StartWorkflow>()).IsGranted);
+        using var scope = host.Services.CreateScope();
+        var bus = scope.ServiceProvider.GetRequiredService<ICommandBus>();
+
+        // StartWorkflowHandler sends CompleteWorkflow, which the role does not hold: it runs, because a handler sent it.
+        await bus.SendAsync(Guid.NewGuid(), new StartWorkflow { Name = "outer only" });
+
+        // The same CompleteWorkflow sent by the user through the door is checked.
+        var refused = await bus.Invoking(b => b.SendAsync(Guid.NewGuid(), new CompleteWorkflow { Name = "door" }))
+            .Should().ThrowAsync<FaultException>();
+        refused.Which.Code.Should().Be(403);
         await host.StopAsync();
     }
 
