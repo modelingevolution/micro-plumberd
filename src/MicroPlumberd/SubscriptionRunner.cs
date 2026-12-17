@@ -304,6 +304,7 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                 context.SetCausationId(metadata.CausationId());
                 context.SetCorrelationId(metadata.CorrelationId());
                 context.SetUserId(metadata.UserId());
+                context.SetHop(0);
                 
                 await model.Handle(metadata, ev);
                 return;

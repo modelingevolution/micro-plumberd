@@ -79,6 +79,7 @@ internal sealed class DirectHandlerInvocationCommandBus(ICommandBus storeBus, IS
         using var copy = OperationContext.GetOrCreate(sender?.Flow ?? Flow.Component);
         var context = copy.cx;
         if (sender != null) context.ImportFrom(sender);
+        context.SetHop(sender?.GetHop() is { } parent ? parent + 1 : 0);
         if (IdDuckTyping.Instance.GetId(command) is Guid id)
             context.SetCorrelationId(context.GetCorrelationId() ?? id).SetCausationId(id);
 
