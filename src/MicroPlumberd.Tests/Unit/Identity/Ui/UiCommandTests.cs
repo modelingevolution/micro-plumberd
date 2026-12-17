@@ -3,6 +3,7 @@ using FluentAssertions;
 using MicroPlumberd;
 using MicroPlumberd.Tests.Unit.Identity.Ui.Fakes;
 using MicroPlumberd.Services.Identity.Blazor.ViewModels;
+using MicroPlumberd.Services.Identity.Permissions;
 using Xunit;
 
 namespace MicroPlumberd.Tests.Unit.Identity.Ui;
@@ -20,6 +21,8 @@ public sealed class UiCommandTests
     /// <summary>The screen's invoker over the shared spy bus; <see cref="Gate"/> holds the send in flight until the test opens it.</summary>
     private sealed class Invoker(SpyCommandBus bus) : IUiCommandInvoker
     {
+        public IPermissionContext Permissions => FixedPermissions.All;
+
         public static readonly Guid Recipient = Guid.NewGuid();
         public TaskCompletionSource? Gate { get; set; }
 

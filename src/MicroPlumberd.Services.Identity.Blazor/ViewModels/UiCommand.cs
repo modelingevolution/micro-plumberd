@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using MicroPlumberd;
+using MicroPlumberd.Services.Identity.Permissions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
@@ -16,16 +17,24 @@ public interface IUiCommandInvoker
     /// <summary>Sends <paramref name="command"/>. A refusal arrives as the handler's <see cref="FaultException{T}"/>. Returns true when the handler
     /// returned; false when the send did not reach it and the invoker said why itself (laptop D30: no caller infers success from an absent fault).</summary>
     Task<bool> SendAsync<TCommand>(TCommand command) where TCommand : notnull;
+
+    /// <summary>The signed-in user's permissions: every command created from this invoker carries the access of its command type
+    /// (epic 169 README § "Commands: ReactiveCommand.IsAccessible").</summary>
+    IPermissionContext Permissions { get; }
 }
 
-/// <summary>What every <see cref="UiCommand{TCommand,TFault}"/> arity shares: in flight, the refusal it holds, the change notice.</summary>
-public abstract class UiCommandBase : INotifyPropertyChanged
+/// <summary>What every <see cref="UiCommand{TCommand,TFault}"/> arity shares: its access, in flight, the refusal it holds, the change notice.</summary>
+public abstract class UiCommandBase : INotifyPropertyChanged, IAccessible
 {
     private readonly IUiCommandInvoker _invoker;
     private bool _isExecuting;
     private ValidationResult? _invalid;
 
-    private protected UiCommandBase(IUiCommandInvoker invoker) => _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
+    private protected UiCommandBase(IUiCommandInvoker invoker, Access access)
+    {
+        _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
+        IsAccessible = access;
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -42,8 +51,12 @@ public abstract class UiCommandBase : INotifyPropertyChanged
         }
     }
 
-    /// <summary>The control bound to this command is enabled only while nothing is in flight (owner 2026-12-12T20:20:13Z: disabled when in flight, by design).</summary>
-    public bool CanExecute => !IsExecuting;
+    /// <summary>May the signed-in user send this command: read when the command was created (display only; the command bus enforces).</summary>
+    public Access IsAccessible { get; }
+
+    /// <summary>The control bound to this command is enabled only when the user may send it (epic 169) and nothing is in flight
+    /// (owner 2026-12-12T20:20:13Z: disabled when in flight, by design).</summary>
+    public bool CanExecute => IsAccessible.IsGranted && !IsExecuting;
 
     /// <summary>The command's own DataAnnotations refused it (a <see cref="ValidationException"/> from the bus): its result. Null otherwise.</summary>
     public ValidationResult? Invalid
@@ -114,7 +127,7 @@ public abstract class UiCommandBase : INotifyPropertyChanged
 /// display its typed refusal while its owning feature supplies and sends the command payload.</summary>
 public abstract class UiCommand<TFault> : UiCommandBase where TFault : class
 {
-    private protected UiCommand(IUiCommandInvoker invoker) : base(invoker) { }
+    private protected UiCommand(IUiCommandInvoker invoker, Access access) : base(invoker, access) { }
 
     private TFault? _fault;
 
@@ -138,7 +151,7 @@ public abstract class UiCommand<TFault> : UiCommandBase where TFault : class
 /// </summary>
 public sealed class UiCommand<TCommand, TFault> : UiCommand<TFault> where TCommand : notnull where TFault : class
 {
-    internal UiCommand(IUiCommandInvoker invoker) : base(invoker) { }
+    internal UiCommand(IUiCommandInvoker invoker, Access access) : base(invoker, access) { }
 
     public Task<bool> ExecuteAsync(TCommand command) => SendAsync(command);
 }
@@ -150,7 +163,7 @@ public sealed class UiCommand<TCommand, TFault1, TFault2> : UiCommandBase
     private TFault1? _fault1;
     private TFault2? _fault2;
 
-    internal UiCommand(IUiCommandInvoker invoker) : base(invoker) { }
+    internal UiCommand(IUiCommandInvoker invoker, Access access) : base(invoker, access) { }
 
     public TFault1? Fault1 { get => _fault1; private set => Set(ref _fault1, value); }
     public TFault2? Fault2 { get => _fault2; private set => Set(ref _fault2, value); }
@@ -177,7 +190,7 @@ public sealed class UiCommand<TCommand, TFault1, TFault2, TFault3> : UiCommandBa
     private TFault2? _fault2;
     private TFault3? _fault3;
 
-    internal UiCommand(IUiCommandInvoker invoker) : base(invoker) { }
+    internal UiCommand(IUiCommandInvoker invoker, Access access) : base(invoker, access) { }
 
     public TFault1? Fault1 { get => _fault1; private set => Set(ref _fault1, value); }
     public TFault2? Fault2 { get => _fault2; private set => Set(ref _fault2, value); }
@@ -207,7 +220,7 @@ public sealed class UiCommand<TCommand, TFault1, TFault2, TFault3, TFault4> : Ui
     private TFault3? _fault3;
     private TFault4? _fault4;
 
-    internal UiCommand(IUiCommandInvoker invoker) : base(invoker) { }
+    internal UiCommand(IUiCommandInvoker invoker, Access access) : base(invoker, access) { }
 
     public TFault1? Fault1 { get => _fault1; private set => Set(ref _fault1, value); }
     public TFault2? Fault2 { get => _fault2; private set => Set(ref _fault2, value); }
@@ -240,7 +253,7 @@ public sealed class UiCommand<TCommand, TFault1, TFault2, TFault3, TFault4, TFau
     private TFault4? _fault4;
     private TFault5? _fault5;
 
-    internal UiCommand(IUiCommandInvoker invoker) : base(invoker) { }
+    internal UiCommand(IUiCommandInvoker invoker, Access access) : base(invoker, access) { }
 
     public TFault1? Fault1 { get => _fault1; private set => Set(ref _fault1, value); }
     public TFault2? Fault2 { get => _fault2; private set => Set(ref _fault2, value); }
@@ -289,21 +302,21 @@ public static class UiCommandBinding
         };
 }
 
-/// <summary>The invoker creates each arity; a view-model holds the result as a property, one per action.</summary>
+/// <summary>The invoker creates each arity with the access of its command type; a view-model holds the result as a property, one per action.</summary>
 public static class UiCommandInvokerExtensions
 {
     public static UiCommand<TC, TF> Create<TC, TF>(this IUiCommandInvoker invoker)
-        where TC : notnull where TF : class => new(invoker);
+        where TC : notnull where TF : class => new(invoker, invoker.Permissions.IsAccessible<TC>());
 
     public static UiCommand<TC, TF1, TF2> Create<TC, TF1, TF2>(this IUiCommandInvoker invoker)
-        where TC : notnull where TF1 : class where TF2 : class => new(invoker);
+        where TC : notnull where TF1 : class where TF2 : class => new(invoker, invoker.Permissions.IsAccessible<TC>());
 
     public static UiCommand<TC, TF1, TF2, TF3> Create<TC, TF1, TF2, TF3>(this IUiCommandInvoker invoker)
-        where TC : notnull where TF1 : class where TF2 : class where TF3 : class => new(invoker);
+        where TC : notnull where TF1 : class where TF2 : class where TF3 : class => new(invoker, invoker.Permissions.IsAccessible<TC>());
 
     public static UiCommand<TC, TF1, TF2, TF3, TF4> Create<TC, TF1, TF2, TF3, TF4>(this IUiCommandInvoker invoker)
-        where TC : notnull where TF1 : class where TF2 : class where TF3 : class where TF4 : class => new(invoker);
+        where TC : notnull where TF1 : class where TF2 : class where TF3 : class where TF4 : class => new(invoker, invoker.Permissions.IsAccessible<TC>());
 
     public static UiCommand<TC, TF1, TF2, TF3, TF4, TF5> Create<TC, TF1, TF2, TF3, TF4, TF5>(this IUiCommandInvoker invoker)
-        where TC : notnull where TF1 : class where TF2 : class where TF3 : class where TF4 : class where TF5 : class => new(invoker);
+        where TC : notnull where TF1 : class where TF2 : class where TF3 : class where TF4 : class where TF5 : class => new(invoker, invoker.Permissions.IsAccessible<TC>());
 }

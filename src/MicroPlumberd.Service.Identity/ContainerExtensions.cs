@@ -69,7 +69,9 @@ namespace MicroPlumberd.Services.Identity
         /// <paramref name="appAssembly"/>, and appended to the stream <c>PermissionTree-{assembly name}</c> if it changed.
         /// Names come from the app's <c>Permissions.resx</c>. The grants of roles are stored by
         /// <see cref="RoleGrantsCommandHandler"/> and read from <see cref="RoleGrantsModel"/>. Every command handler then
-        /// refuses a command whose sender's roles lack its permission (<see cref="EffectivePermissionsModel"/>).
+        /// refuses a command whose sender's roles lack its permission (<see cref="EffectivePermissionsModel"/>), and a
+        /// view-model asks the scope's <see cref="IPermissionContext"/> what to show (needs the user callback of
+        /// <see cref="AddPlumberdIdentity"/>).
         /// </summary>
         /// <param name="services">The service collection to add services to.</param>
         /// <param name="appAssembly">The app's assembly, holding <c>permissions.yaml</c> and <c>Permissions.resx</c>.</param>
@@ -85,6 +87,7 @@ namespace MicroPlumberd.Services.Identity
             services.AddSingletonEventHandler<RoleGrantsModel>();
             services.AddSingletonEventHandler<EffectivePermissionsModel>();
             services.AddSingleton<ICommandHandlerCheck, CommandPermissionCheck>();
+            services.AddScoped<IPermissionContext, PermissionContext>();
             return services;
         }
 

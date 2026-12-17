@@ -3,6 +3,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using MicroPlumberd.Tests.Unit.Identity.Ui.Fakes;
 using MicroPlumberd.Services.Identity.Blazor.ViewModels;
+using MicroPlumberd.Services.Identity.Permissions;
 using MudBlazor;
 using MudBlazor.Services;
 using Xunit;
@@ -18,6 +19,8 @@ public sealed class UiCommandBindingTests : IDisposable
 
     private sealed class HeldInvoker(SpyCommandBus bus) : IUiCommandInvoker
     {
+        public IPermissionContext Permissions => FixedPermissions.All;
+
         public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async Task<bool> SendAsync<TCommand>(TCommand command) where TCommand : notnull
