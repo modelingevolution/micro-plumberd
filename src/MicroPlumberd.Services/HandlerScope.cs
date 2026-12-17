@@ -12,12 +12,21 @@ namespace MicroPlumberd.Services;
 /// </summary>
 public sealed class HandlerScope
 {
-    internal HandlerScope(bool isHandler) => IsHandler = isHandler;
+    private readonly bool _known;
 
-    /// <summary>True in a scope created to run a command or event handler, and always with a singleton bus.</summary>
+    /// <param name="known">False with a singleton bus: no scope there tells a handler from a door.</param>
+    internal HandlerScope(bool known) => _known = known;
+
+    /// <summary>True in a scope created to run a command or event handler; never with a singleton bus.</summary>
     public bool IsHandler { get; private set; }
 
-    internal void Mark() => IsHandler = true;
+    /// <summary>A send keeps the ambient operation context: in a handler's scope, and with a singleton bus (as before hops).</summary>
+    public bool KeepsAmbientContext => IsHandler || !_known;
+
+    internal void Mark()
+    {
+        if (_known) IsHandler = true;
+    }
 }
 
 /// <summary>Creates the scope a handler runs in.</summary>

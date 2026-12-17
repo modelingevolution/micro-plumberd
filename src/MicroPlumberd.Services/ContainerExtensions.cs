@@ -108,7 +108,7 @@ public static class ContainerExtensions
         collection.TryAddSingleton(typeof(ISnapshotPolicy<>), typeof(AttributeSnaphotPolicy<>));
         if (scopedCommandBus)
         {
-            collection.TryAddScoped(_ => new HandlerScope(isHandler: false));
+            collection.TryAddScoped(_ => new HandlerScope(known: true));
             collection.TryAddScoped<ICommandBus>(sp =>
             {
                 var pool = (CommandBusPoolScoped)sp.GetRequiredService<ICommandBusPool>();
@@ -120,7 +120,7 @@ public static class ContainerExtensions
         }
         else
         {
-            collection.TryAddSingleton(new HandlerScope(isHandler: true));
+            collection.TryAddSingleton(new HandlerScope(known: false));
             collection.TryAddSingleton<ICommandBus>(sp => new CommandBus(sp.GetRequiredService<IPlumberInstance>(),
                 sp.GetRequiredService<ICommandBusPool>(), sp.GetRequiredService<ILogger<CommandBus>>()));
             collection.TryAddSingleton<ICommandBusPool>(sp => new CommandBusPool(sp, commandBusPoolSize).Init());
