@@ -16,6 +16,9 @@ internal sealed class NamedCommandQueues
     /// <summary>The metadata property the queue's name travels in, beside <c>RecipientId</c> and <c>SessionId</c>.</summary>
     internal const string MetadataProperty = "Queue";
 
+    /// <summary>The queue of a recipient's commands handled by <see cref="Concurrency.PerRecipient"/> handlers.</summary>
+    internal static string RecipientQueue(string recipientId) => $"recipient/{recipientId}";
+
     private readonly object _gate = new();
     private readonly Dictionary<string, Task> _tails = new(StringComparer.Ordinal);
 

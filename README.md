@@ -298,6 +298,34 @@ ICommandBus bus; // from DI
 bus.SendAsync(Guid.NewGuid(), new CreateFoo() { Name = "Hello" });
 ```
 
+#### Ordered execution: per recipient and named queues
+
+By default a handler's commands start as they are delivered and run side by side. A handler whose commands to one
+recipient must run one after another declares it:
+
+```csharp
+[CommandHandler(Concurrency = Concurrency.PerRecipient)]
+public partial class SetBlockValueHandler
+{
+    public async Task Handle(ProgramId program, SetBlockValue cmd) { /* ... */ }
+}
+
+await bus.SendAsync(programId, new SetBlockValue { /* ... */ });   // the sender names nothing
+```
+
+- The commands sent to ONE recipient run one at a time, in store order, across every `PerRecipient` handler of the
+  process (a program's `SetBlockValue` and `SetArcFlag`, handled by two handler classes, wait for each other). Commands
+  to different recipients run side by side. `Concurrency.Parallel` (the default) and no declaration: as before.
+- A sender may name a queue instead: `bus.SendAsync(id, cmd, $"program-edit/{id}")`. Commands of one named queue run one
+  at a time in store order. A named queue wins over the declaration: that command runs in the named queue.
+- A handler that sends to its OWN queue and waits for the command would wait for itself, so that send is refused with
+  `InvalidOperationException`: a send to the queue the handler runs in, or, from a `PerRecipient` handler, a send to its
+  own recipient of a command whose handler in the same process is `PerRecipient`. Fire-and-forget is fine: the command
+  runs after the current one.
+- The queues live in the handler's process; an error policy that retries forever stalls its queue; not for
+  persistent-subscription mode. `[DirectHandlerInvocation]` commands do not go through the store and are not queued by
+  the declaration.
+
 #### Direct handler invocation
 
 A command goes through the event store to its handler. For the rare command that must be executed at once, in the

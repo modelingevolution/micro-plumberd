@@ -169,22 +169,38 @@ public static class StandardOperationContextExtensions
             context.SetValue(OperationServiceContextProperties.SessionId, id.Value);
     }
 
-    /// <summary>
-    /// Retrieves the recipient ID from the operation context.
-    /// </summary>
-    /// <param name="context">The operation context.</param>
-    /// <returns>The recipient ID if present; otherwise, null.</returns>
-    /// <summary>The named command queue the running command belongs to, or null.</summary>
+    /// <summary>The command queue the running command belongs to (a named queue or a recipient's queue), or null.</summary>
     public static string? GetCommandQueue(this OperationContext context) =>
         context.TryGetValue<string>(OperationServiceContextProperties.CommandQueue, out var q) ? q : null;
 
-    /// <summary>Marks the context as running a command of the named queue.</summary>
+    /// <summary>Marks the context as running a command of the queue.</summary>
     public static OperationContext SetCommandQueue(this OperationContext context, string? queue)
     {
         if (!string.IsNullOrEmpty(queue)) context.SetValue(OperationServiceContextProperties.CommandQueue, queue);
         return context;
     }
 
+    /// <summary>Records the command types the running command's handler service queues per recipient.</summary>
+    internal static void SetPerRecipientCommands(this OperationContext context, IReadOnlySet<Type> commandTypes) =>
+        context.SetValue(PerRecipientCommands, commandTypes);
+
+    /// <summary>
+    /// The queue a command sent from the running command runs in when it is handled in this process: the named
+    /// <paramref name="queue"/>, else the recipient's queue when its handler here is <see cref="Concurrency.PerRecipient"/>,
+    /// else null.
+    /// </summary>
+    internal static string? QueueOfSend(this OperationContext context, Type commandType, object recipientId, string? queue) =>
+        queue ?? (context.TryGetValue<IReadOnlySet<Type>>(PerRecipientCommands, out var types) && types.Contains(commandType)
+            ? NamedCommandQueues.RecipientQueue(recipientId.ToString()!)
+            : null);
+
+    private static readonly OperationContextProperty PerRecipientCommands = new("PerRecipientCommands", false);
+
+    /// <summary>
+    /// Retrieves the recipient ID from the operation context.
+    /// </summary>
+    /// <param name="context">The operation context.</param>
+    /// <returns>The recipient ID if present; otherwise, null.</returns>
     public static string? GetRecipientId(this OperationContext context) => context.TryGetValue<string>(OperationServiceContextProperties.RecipientId, out var id) ? id : null;
 
     /// <summary>
