@@ -1,15 +1,13 @@
 ﻿using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
-using System.Threading.Tasks;
-using MicroPlumberd;
 using MicroPlumberd.Services.Identity.Aggregates;
 
 namespace MicroPlumberd.Services.Identity.ReadModels
 {
     /// <summary>
     /// Consolidated read model for users with multiple lookup dictionaries.
-    /// Exposes Items as ObservableCollection for UI binding.
+    /// Exposes <see cref="Items"/>, a read-only observable collection, for UI binding.
     /// </summary>
     [EventHandler]
     [OutputStream("UsersModel_v1")]
@@ -40,13 +38,13 @@ namespace MicroPlumberd.Services.Identity.ReadModels
         private readonly ObservableCollection<User> _items = new();
         private readonly ReadOnlyObservableCollection<User> _readOnlyItems;
 
-        /// <summary>Creates the empty model; the subscription fills it.</summary>
-        public UsersModel() => _readOnlyItems = new(_items);
-
         // Lookup dictionaries - direct references to the same User objects
         private readonly ConcurrentDictionary<string, User> _usersByNormalizedName = new();
         private readonly ConcurrentDictionary<string, User> _usersByNormalizedEmail = new();
         private readonly ConcurrentDictionary<ExternalLoginLookupKey, User> _usersByExternalLogin = new();
+
+        /// <summary>Creates the empty model; the subscription fills it.</summary>
+        public UsersModel() => _readOnlyItems = new(_items);
 
         /// <summary>
         /// The users for UI binding: a user added or deleted raises CollectionChanged.

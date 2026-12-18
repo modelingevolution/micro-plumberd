@@ -83,12 +83,12 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
 
     #region Authorization User Events
 
-    private async Task Given(Metadata m, AuthorizationUserCreated ev)
+    private Task Given(Metadata m, AuthorizationUserCreated ev)
     {
         var userId = m.StreamId<UserIdentifier>();
         _userAuthData[userId] = new UserAuthData { Id = userId };
         RolesOf(userId).Set([]);
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     private Task Given(Metadata m, RoleAdded ev)
@@ -202,7 +202,7 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
         await Task.CompletedTask;
     }
 
-    private async Task Given(Metadata m, AuthorizationUserDeleted ev)
+    private Task Given(Metadata m, AuthorizationUserDeleted ev)
     {
         var userId = m.StreamId<UserIdentifier>();
 
@@ -215,7 +215,7 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
             roles.Set([]);
         }
 
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     #endregion
@@ -267,7 +267,7 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
         await Task.CompletedTask;
     }
 
-    private async Task Given(Metadata m, RoleDeleted ev)
+    private Task Given(Metadata m, RoleDeleted ev)
     {
         var roleId = m.StreamId<RoleIdentifier>();
 
@@ -290,7 +290,7 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
             }
         }
 
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     #endregion
