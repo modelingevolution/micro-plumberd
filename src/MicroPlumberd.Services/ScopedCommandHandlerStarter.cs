@@ -1,4 +1,5 @@
-﻿using KurrentDB.Client;
+﻿using System.Reflection;
+using KurrentDB.Client;
 
 namespace MicroPlumberd.Services;
 
@@ -24,6 +25,9 @@ class CommandHandlerStarter<THandler>(PlumberEngine plumber) : ICommandHandlerSt
     public Type HandlerType => typeof(THandler);
     /// <inheritdoc/>
     public bool Scoped { get; private set; }
+    /// <inheritdoc/>
+    public Concurrency Concurrency { get; } =
+        typeof(THandler).GetCustomAttribute<CommandHandlerAttribute>()?.Concurrency ?? Concurrency.Parallel;
 
     /// <summary>
     /// Configures the command handler with persistence, start position, and scope settings.

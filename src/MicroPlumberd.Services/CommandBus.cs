@@ -134,10 +134,13 @@ internal class CommandBus : ICommandBus, IEventHandler
         var commandId = GetCommandId(command);
         using var context = OperationContext.GetOrCreate(Flow.Component);
 
-        // A handler running in a queue that sends to the SAME queue and waits would wait for itself.
-        if (queue is not null && !fireAndForget && string.Equals(context.Context.GetCommandQueue(), queue, StringComparison.Ordinal))
+        // A handler running in a queue that sends into the SAME queue and waits would wait for itself: the sender's named queue,
+        // or its recipient's queue when the command's handler in this process is Concurrency.PerRecipient.
+        if (!fireAndForget
+            && context.Context.GetCommandQueue() is { } running
+            && string.Equals(context.Context.QueueOfSend(command.GetType(), recipientId, queue), running, StringComparison.Ordinal))
             throw new InvalidOperationException(
-                $"A command running in the queue '{queue}' sent {command.GetType().Name} to the same queue and waits for it: it would wait for itself. Send it fire-and-forget, or to another queue.");
+                $"A command running in the queue '{running}' sent {command.GetType().Name} to the same queue and waits for it: it would wait for itself. Send it fire-and-forget, or to another queue.");
 
         var causationId = context.Context.GetCausationId() ?? commandId;
         var userId = context.Context.GetUserId();

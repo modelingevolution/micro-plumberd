@@ -17,4 +17,6 @@ interface ICommandHandlerStarter
     /// Gets a value indicating whether the handler is scoped.
     /// </summary>
     bool Scoped { get; }
+    /// <summary>How the handler's commands run against each other, from its <see cref="CommandHandlerAttribute"/>.</summary>
+    Concurrency Concurrency { get; }
 }

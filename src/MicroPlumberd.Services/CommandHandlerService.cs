@@ -15,6 +15,9 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     IEnumerable<ICommandHandlerStarter> starters) : BackgroundService, IEventHandler, ICommandHandlerReadiness
 {
     private readonly Dictionary<Type, IEventHandler> _handlersByCommand = new();
+    /// <summary>The command types whose handler declares <see cref="Concurrency.PerRecipient"/>.</summary>
+    private readonly HashSet<Type> _perRecipientCommands = new();
+    private readonly NamedCommandQueues _queues = new();
     private readonly IServicesConvention _serviceConventions = plumber.Config.Conventions.ServicesConventions();
     private IAsyncDisposable? _subscription;
     private Dictionary<string, Type> _eventMapper = new();
@@ -48,10 +51,15 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
         try
         {
             _handlersByCommand.Clear();
+            _perRecipientCommands.Clear();
             foreach (var i in starters)
             {
                 var executor = CommandHandlerExecutor.Create(plumber, i.HandlerType);
-                foreach (var c in i.CommandTypes) _handlersByCommand.Add(c, executor);
+                foreach (var c in i.CommandTypes)
+                {
+                    _handlersByCommand.Add(c, executor);
+                    if (i.Concurrency == Concurrency.PerRecipient) _perRecipientCommands.Add(c);
+                }
             }
 
             if (_handlersByCommand.Count == 0)
@@ -227,27 +235,30 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
     /// <param name="m">The metadata associated with the event.</param>
     /// <param name="ev">The command event to handle.</param>
     /// <returns>A task representing the asynchronous handle operation.</returns>
-    public async Task Handle(Metadata m, object ev)
+    public Task Handle(Metadata m, object ev)
     {
-        if (_serviceConventions.CommandHandlerSkipFilter(m, ev))
-            return;
+        if (_serviceConventions.CommandHandlerSkipFilter(m, ev)
+            || !_handlersByCommand.TryGetValue(ev.GetType(), out var executor))
+            return Task.CompletedTask;
 
-        if (_handlersByCommand.TryGetValue(ev.GetType(), out var executor))
-        {
-            var tmp =  OperationContext.Current;
-            // A command sent to a NAMED queue takes its place in that queue here, in the delivery, so the
-            // queue's order is the store's order; it runs when the queue's previous command has ended. A command without
-            // a queue is started at once and runs beside everything else, as it always has.
-            if (m.QueueName() is { } queue)
-                _ = _queues.Enqueue(queue, () => Execute(executor, m, ev, queue));
-            else
-                _ = Task.Factory.StartNew(() => Execute(executor, m, ev, null));
-            Debug.Assert(OperationContext.Current != null);
-            Debug.Assert(OperationContext.Current == tmp);
-        }
+        var current = OperationContext.Current;
+        // A queued command takes its place in its queue here, in the delivery, so the queue's order is the store's order;
+        // it runs when the queue's previous command has ended. A command without a queue is started at once and runs beside
+        // everything else, as it always has.
+        if (QueueOf(m, ev) is { } queue)
+            _ = _queues.Enqueue(queue, () => Execute(executor, m, ev, queue));
+        else
+            _ = Task.Factory.StartNew(() => Execute(executor, m, ev, null));
+        Debug.Assert(OperationContext.Current != null);
+        Debug.Assert(OperationContext.Current == current);
+        return Task.CompletedTask;
     }
 
-    private readonly NamedCommandQueues _queues = new();
+    /// <summary>The sender's named queue; else the recipient's queue when the handler is <see cref="Concurrency.PerRecipient"/>;
+    /// else null.</summary>
+    private string? QueueOf(Metadata m, object ev) =>
+        m.QueueName()
+        ?? (_perRecipientCommands.Contains(ev.GetType()) ? NamedCommandQueues.RecipientQueue(m.RecipientId()) : null);
 
     /// <summary>Runs one command in its own operation context, under the error policy.</summary>
     private async Task Execute(IEventHandler executor, Metadata m, object ev, string? queue)
@@ -265,6 +276,7 @@ sealed class CommandHandlerService(ILogger<CommandHandlerService> log,
         context.SetUserId(m.UserId());
         context.SetHop(m.Hop() ?? 0);
         context.SetCommandQueue(queue);
+        context.SetPerRecipientCommands(_perRecipientCommands);
         while (true)
             try
             {
