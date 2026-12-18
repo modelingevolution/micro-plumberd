@@ -1,7 +1,7 @@
 @* The users page (epic 169 mockup "users"): a row per user, a column per role, a tick per membership. *@
 
 <Observable Source="Vm.Rows" Context="rows">
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3" data-testid="users-count">@rows.Count @(rows.Count == 1 ? "user" : "users")</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3" data-testid="users-count">@rows.Count users</MudText>
 </Observable>
 <MudSimpleTable Dense="true" Hover="true" Outlined="true" data-testid="users-table">
     <thead>

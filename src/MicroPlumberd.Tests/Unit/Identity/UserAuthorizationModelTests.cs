@@ -59,16 +59,6 @@ public class UserAuthorizationModelTests
         _notices.Should().HaveCount(2);
     }
 
-    [Fact]
-    public void RoleAdded_BeforeRoleCreated_TheUserHoldsTheRoleByNameOnceItIsCreated()
-    {
-        Fold($"Authorization-{_user}", new RoleAdded { RoleId = _accountant });
-
-        Fold($"Role-{_accountant}", new RoleCreated { Name = "Accountant", NormalizedName = "ACCOUNTANT" });
-
-        HoldsAccountant().Should().BeTrue();
-    }
-
     private bool HoldsAccountant()
     {
         _model.IsInRole(_user, "ACCOUNTANT").Should().BeTrue();

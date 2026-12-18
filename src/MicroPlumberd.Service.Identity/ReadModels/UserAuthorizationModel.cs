@@ -94,9 +94,6 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
     private Task Given(Metadata m, RoleAdded ev)
     {
         var userId = m.StreamId<UserIdentifier>();
-        if (!_userAuthData.ContainsKey(userId))
-            return Task.CompletedTask;
-
         var roles = RolesOf(userId);
         roles.Set(roles.Roles.Add(ev.RoleId));
         _usersByRole.GetOrAdd(ev.RoleId, _ => new ConcurrentHashSet<UserIdentifier>()).Add(userId);
@@ -106,9 +103,6 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
     private Task Given(Metadata m, RoleRemoved ev)
     {
         var userId = m.StreamId<UserIdentifier>();
-        if (!_userAuthData.ContainsKey(userId))
-            return Task.CompletedTask;
-
         var roles = RolesOf(userId);
         roles.Set(roles.Roles.Remove(ev.RoleId));
         if (_usersByRole.TryGetValue(ev.RoleId, out var usersInRole))
