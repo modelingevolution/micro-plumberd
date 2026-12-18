@@ -1,0 +1,11 @@
+@* One user's membership of one role: the box follows the read model, a press sends the add or the remove. *@
+<Observable Source="Vm.Membership">
+    <Observable Source="Vm.Tick" Context="tick">
+        <MudCheckBox T="bool" Value="Vm.IsMember" ReadOnly="true" Size="Size.Small" Dense="true" aria-label="@Vm.Label"
+                     data-testid="user-role" @attributes="tick.Bind(Vm.Press)" />
+    </Observable>
+</Observable>
+
+@code {
+    [Parameter, EditorRequired] public UserRoleCellVm Vm { get; set; } = default!;
+}

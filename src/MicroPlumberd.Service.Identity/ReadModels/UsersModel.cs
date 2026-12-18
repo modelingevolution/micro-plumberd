@@ -38,6 +38,10 @@ namespace MicroPlumberd.Services.Identity.ReadModels
 
         // Observable collection for UI binding
         private readonly ObservableCollection<User> _items = new();
+        private readonly ReadOnlyObservableCollection<User> _readOnlyItems;
+
+        /// <summary>Creates the empty model; the subscription fills it.</summary>
+        public UsersModel() => _readOnlyItems = new(_items);
 
         // Lookup dictionaries - direct references to the same User objects
         private readonly ConcurrentDictionary<string, User> _usersByNormalizedName = new();
@@ -45,10 +49,9 @@ namespace MicroPlumberd.Services.Identity.ReadModels
         private readonly ConcurrentDictionary<ExternalLoginLookupKey, User> _usersByExternalLogin = new();
 
         /// <summary>
-        /// Gets the observable collection of users for UI binding.
-        /// The underlying collection implements INotifyCollectionChanged.
+        /// The users for UI binding: a user added or deleted raises CollectionChanged.
         /// </summary>
-        public IReadOnlyList<User> Items => _items;
+        public ReadOnlyObservableCollection<User> Items => _readOnlyItems;
 
         /// <summary>
         /// Gets all users in the read model.

@@ -74,10 +74,11 @@ public class Program
             ?? sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier))!));
 
         // The permission tree from this app's handlers, permissions.yaml and Permissions.resx,
-        // the role-permissions page (/roles/{Id}/permissions) and the roles list with its commands.
+        // the role-permissions page (/roles/{Id}/permissions), the roles list and the users page with their commands.
         builder.Services.AddPermissionTree(typeof(Program).Assembly)
             .AddRolePermissionsPage()
-            .AddRolesList();
+            .AddRolesList()
+            .AddUsersList();
 
         // The menu entries and the addresses they open, by permission group: the router (AccessRouteView in Routes.razor)
         // and the menu (NavMenuVm) ask the same entries.

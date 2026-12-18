@@ -2,6 +2,7 @@ using MicroPlumberd.Services.Identity.Blazor.Components.Navigation;
 using MicroPlumberd.Services.Identity.Blazor.Components.RolePermissions;
 using MicroPlumberd.Services.Identity.Permissions;
 using MicroPlumberd.Services.Identity.Blazor.Components.Roles;
+using MicroPlumberd.Services.Identity.Blazor.Components.Users;
 using MicroPlumberd.Services.Identity.Roles;
 using MicroPlumberd.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,4 +39,12 @@ public static class ContainerExtensions
     public static IServiceCollection AddRolesList(this IServiceCollection services) =>
         services.AddScoped<RolesListVm>().AddScoped<AddRoleVm>().AddScoped<RenameRoleVm>().AddScoped<DeleteRoleVm>()
             .AddScopedCommandHandler<RolesCommandHandler>();
+
+    /// <summary>
+    /// Adds the users page (<see cref="UsersList"/>, its view-model per circuit: a tick per user and role) and the handler
+    /// of its commands (<see cref="UserRolesCommandHandler"/>: <see cref="AddUserToRole"/>, <see cref="RemoveUserFromRole"/>).
+    /// Needs <c>AddPlumberdIdentity</c> and <c>AddPermissionTree</c>.
+    /// </summary>
+    public static IServiceCollection AddUsersList(this IServiceCollection services) =>
+        services.AddScoped<UsersListVm>().AddScopedCommandHandler<UserRolesCommandHandler>();
 }

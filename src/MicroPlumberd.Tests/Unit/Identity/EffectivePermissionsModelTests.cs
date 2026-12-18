@@ -55,6 +55,21 @@ public class EffectivePermissionsModelTests
     }
 
     [Fact]
+    public async Task RoleAdded_ToAUser_GivesTheUserTheGrantsTheRoleAlreadyHas()
+    {
+        await Tree(new PermissionNode { Permission = PlaceOrder, Kind = PermissionKind.Write },
+            new PermissionNode { Permission = OrdersModel, Kind = PermissionKind.Read });
+        await Role(new PermissionGranted { Permission = PlaceOrder });
+        await Role(new GroupGranted { Group = Sales, Kind = PermissionKind.Read });
+        _model.For(_user, PlaceOrder).IsGranted.Should().BeFalse();
+
+        await User(new RoleAdded { RoleId = _role });
+
+        _model.For(_user, PlaceOrder).IsGranted.Should().BeTrue();
+        _model.For(_user, OrdersModel).IsGranted.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ADeletedRole_StopsGrantingItsUsers()
     {
         await Tree(new PermissionNode { Permission = PlaceOrder, Kind = PermissionKind.Write });

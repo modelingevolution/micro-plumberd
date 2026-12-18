@@ -19,6 +19,8 @@
   <data name="Permission.MicroPlumberd.Services.Identity.Roles.DeleteRole.Name" xml:space="preserve"><value>Delete a role</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.UserProfileModel.Name" xml:space="preserve"><value>User profiles</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.UserAuthorizationModel.Name" xml:space="preserve"><value>User roles and claims</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Roles.AddUserToRole.Name" xml:space="preserve"><value>Give a user a role</value></data>
+  <data name="Permission.MicroPlumberd.Services.Identity.Roles.RemoveUserFromRole.Name" xml:space="preserve"><value>Take a role from a user</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.AuthenticationModel.Name" xml:space="preserve"><value>Sign-in data</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.ExternalLoginModel.Name" xml:space="preserve"><value>External logins</value></data>
   <data name="Permission.MicroPlumberd.Services.Identity.ReadModels.TokenModel.Name" xml:space="preserve"><value>User tokens</value></data>

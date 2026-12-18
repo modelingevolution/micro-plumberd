@@ -12,12 +12,18 @@ dotnet add package MicroPlumberd.Services.Identity.Blazor
 
 ### UsersList
 
-Displays all users with options to add, delete, reset password, and manage roles.
+A row per user, a column per role, a tick per membership: a tick sends `AddUserToRole`, an untick
+`RemoveUserFromRole`, to the user. A tick is disabled when the signed-in user may not send its command.
+
+```csharp
+builder.Services.AddUsersList();
+```
 
 ```razor
-@using MicroPlumberd.Services.Identity.Blazor.Components
+@using MicroPlumberd.Services.Identity.Blazor.Components.Users
+@inject UsersListVm Vm
 
-<UsersList OnUserChanged="StateHasChanged" />
+<UsersList Vm="Vm" />
 ```
 
 ### RolesList
