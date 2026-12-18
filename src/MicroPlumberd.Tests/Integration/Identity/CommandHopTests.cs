@@ -158,6 +158,29 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
         await host.StopAsync();
     }
 
+    [Fact]
+    public async Task ADoorSend_UnderARequestContextTheAppOpenedWithAUserWhoDoesNotHoldIt_IsRefused_ThoughTheCallersUserDoes()
+    {
+        var (host, door) = await Start<HopThree>();
+        using var disposeHost = host;
+        using var disposeDoor = door;
+        var bus = door.ServiceProvider.GetRequiredService<ICommandBus>();
+        var recipient = Guid.NewGuid().ToString();
+
+        // The callback names _user, who holds HopThree; the app acts for a user who holds nothing.
+        using (var request = OperationContext.GetOrCreate(Flow.Request))
+        {
+            request.Context.SetUserId(UserIdentifier.New().ToString());
+            var refused = await bus.Invoking(b => b.SendAsync(recipient, new HopThree()))
+                .Should().ThrowAsync<FaultException>();
+            refused.Which.Code.Should().Be(403);
+            refused.Which.GetType().Should().Be(typeof(FaultException), "the permission fault carries no data");
+        }
+
+        HandlerStepLog.ReadWhat(recipient).Should().BeEmpty();
+        await host.StopAsync();
+    }
+
     private readonly UserIdentifier _user = UserIdentifier.New();
     private readonly UserIdentifier _handlerUser = UserIdentifier.New();
 
