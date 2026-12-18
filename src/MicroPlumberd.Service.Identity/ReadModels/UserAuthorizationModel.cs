@@ -1,7 +1,5 @@
 ﻿using MicroPlumberd.Collections;
 using MicroPlumberd.Services.Identity.Aggregates;
-using MicroPlumberd.Services.Identity;
-using MicroPlumberd;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Security.Claims;
@@ -254,7 +252,7 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
     // Subscribe directly to role events to maintain role information
     private async Task Given(Metadata m, RoleCreated ev)
     {
-        var roleId = m.StreamId<RoleIdentifier>(); // Using the event payload directly since this is not from role's stream
+        var roleId = m.StreamId<RoleIdentifier>();
 
         _roleInfo[roleId] = new RoleInfo
         {

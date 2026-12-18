@@ -22,12 +22,17 @@ Displays all users with options to add, delete, reset password, and manage roles
 
 ### RolesList
 
-Displays all roles with options to add, edit, and delete roles.
+Displays all roles with options to add, edit, and delete roles, and a link to each role's permissions.
+
+```csharp
+builder.Services.AddRolesList();
+```
 
 ```razor
-@using MicroPlumberd.Services.Identity.Blazor.Components
+@using MicroPlumberd.Services.Identity.Blazor.Components.Roles
+@inject RolesListVm Vm
 
-<RolesList OnRoleChanged="StateHasChanged" />
+<RolesList Vm="Vm" />
 ```
 
 ## Requirements
