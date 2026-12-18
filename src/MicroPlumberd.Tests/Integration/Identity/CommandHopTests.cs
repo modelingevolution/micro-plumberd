@@ -137,6 +137,27 @@ public class CommandHopTests(EventStoreServer eventStore) : IClassFixture<EventS
         await host.StopAsync();
     }
 
+    [Fact]
+    public async Task ADoorSend_UnderARequestContextTheAppOpenedWithAUser_IsHop0_AndIsThatUsers()
+    {
+        var (host, door) = await Start<HopOne>();
+        using var disposeHost = host;
+        using var disposeDoor = door;
+        var bus = door.ServiceProvider.GetRequiredService<ICommandBus>();
+        var recipient = Guid.NewGuid().ToString();
+
+        // As a route that acts on behalf of someone: the app opens the request's context and sets the user it acts for,
+        // while the callback names the caller (_user, who does not hold HopThree).
+        using (var request = OperationContext.GetOrCreate(Flow.Request))
+        {
+            request.Context.SetUserId(_handlerUser.ToString());
+            await bus.SendAsync(recipient, new HopThree());
+        }
+
+        HandlerStepLog.Read(recipient).Should().Equal(new HandlerStep("three:0", _handlerUser.Id));
+        await host.StopAsync();
+    }
+
     private readonly UserIdentifier _user = UserIdentifier.New();
     private readonly UserIdentifier _handlerUser = UserIdentifier.New();
 
