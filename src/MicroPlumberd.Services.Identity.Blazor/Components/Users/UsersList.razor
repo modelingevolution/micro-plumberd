@@ -1,0 +1,34 @@
+@* The users page (epic 169 mockup "users"): a row per user, a column per role, a tick per membership. *@
+
+<Observable Source="Vm.Rows" Context="rows">
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3" data-testid="users-count">@rows.Count users</MudText>
+</Observable>
+<MudSimpleTable Dense="true" Hover="true" Outlined="true" data-testid="users-table">
+    <thead>
+        <tr>
+            <th style="width:220px">User</th>
+            <th>E-mail</th>
+            <ObservableForEach ItemSource="Vm.Roles" Context="role">
+                <th class="mud-typography-align-center" style="width:120px" data-testid="role-column">@role.Name</th>
+            </ObservableForEach>
+        </tr>
+    </thead>
+    <tbody>
+        <ObservableForEach ItemSource="Vm.Rows" Context="row">
+            <tr data-testid="user-row" data-user="@row.UserName">
+                <td>@row.UserName</td>
+                <td class="mono">@row.Email</td>
+                <ObservableForEach ItemSource="Vm.Roles" Context="role">
+                    <td class="mud-typography-align-center"><UserRoleCell Vm="row.Cell(role)" /></td>
+                </ObservableForEach>
+            </tr>
+        </ObservableForEach>
+    </tbody>
+</MudSimpleTable>
+<Observable Source="Vm.Rows" Context="rows">
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">1–@rows.Count of @rows.Count</MudText>
+</Observable>
+
+@code {
+    [Parameter, EditorRequired] public UsersListVm Vm { get; set; } = default!;
+}

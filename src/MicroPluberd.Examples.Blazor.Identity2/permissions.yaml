@@ -18,6 +18,8 @@ groups:
           - MicroPlumberd.Services.Identity.ReadModels.AuthenticationModel
           - MicroPlumberd.Services.Identity.ReadModels.ExternalLoginModel
           - MicroPlumberd.Services.Identity.ReadModels.TokenModel
+          - MicroPlumberd.Services.Identity.Roles.AddUserToRole
+          - MicroPlumberd.Services.Identity.Roles.RemoveUserFromRole
       - id: Administration.Roles
         permissions:
           - MicroPlumberd.Services.Identity.ReadModels.RolesModel

@@ -1,6 +1,7 @@
 @page "/admin"
 @using Microsoft.AspNetCore.Authorization
 @attribute [Authorize(Roles = "Administrator")]
+@inject UsersListVm Vm
 
 <PageTitle>Administration</PageTitle>
 
@@ -8,6 +9,6 @@
 
 <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
     <MudTabPanel Text="Users" Icon="@Icons.Material.Filled.People">
-        <UsersList />
+        <UsersList Vm="Vm" />
     </MudTabPanel>
 </MudTabs>

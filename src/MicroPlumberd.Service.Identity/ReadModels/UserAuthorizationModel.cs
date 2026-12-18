@@ -1,7 +1,5 @@
 ﻿using MicroPlumberd.Collections;
 using MicroPlumberd.Services.Identity.Aggregates;
-using MicroPlumberd.Services.Identity;
-using MicroPlumberd;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Security.Claims;
@@ -36,6 +34,9 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
     // Primary user authorization data store
     private readonly ConcurrentDictionary<UserIdentifier, UserAuthData> _userAuthData = new();
 
+    // The roles of each user, observable: the users page's ticks follow them.
+    private readonly ConcurrentDictionary<UserIdentifier, UserRoles> _rolesByUser = new();
+
     // Role information store (maintained from role events)
     private readonly ConcurrentDictionary<RoleIdentifier, RoleInfo> _roleInfo = new();
 
@@ -43,8 +44,12 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
     private readonly ConcurrentDictionary<string, RoleIdentifier> _roleIdsByNormalizedName = new();
     private readonly ConcurrentDictionary<RoleIdentifier, ConcurrentHashSet<UserIdentifier>> _usersByRole = new();
 
+    /// <summary>The roles <paramref name="user"/> is in; empty until the first. The same object follows every later change.</summary>
+    /// <remarks>A read inserts the empty roles, so a page opened before the user's first role holds the object the next RoleAdded fills.</remarks>
+    public UserRoles RolesOf(UserIdentifier user) => _rolesByUser.GetOrAdd(user, _ => new UserRoles());
+
     /// <summary>
-    /// Represents user authorization data including roles and claims.
+    /// Represents user authorization data: the claims (the roles are in <see cref="UserRoles"/>).
     /// </summary>
     record UserAuthData
     {
@@ -52,11 +57,6 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
         /// Gets the user identifier.
         /// </summary>
         public UserIdentifier Id { get; init; }
-
-        /// <summary>
-        /// Gets the set of role identifiers assigned to the user.
-        /// </summary>
-        public ImmutableHashSet<RoleIdentifier> RoleIds { get; init; } = ImmutableHashSet<RoleIdentifier>.Empty;
 
         /// <summary>
         /// Gets the claims organized by type, with each type containing a set of values.
@@ -83,63 +83,31 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
 
     #region Authorization User Events
 
-    private async Task Given(Metadata m, AuthorizationUserCreated ev)
+    private Task Given(Metadata m, AuthorizationUserCreated ev)
     {
         var userId = m.StreamId<UserIdentifier>();
         _userAuthData[userId] = new UserAuthData { Id = userId };
-        await Task.CompletedTask;
+        RolesOf(userId).Set([]);
+        return Task.CompletedTask;
     }
 
-    private async Task Given(Metadata m, RoleAdded ev)
+    private Task Given(Metadata m, RoleAdded ev)
     {
         var userId = m.StreamId<UserIdentifier>();
-        var roleId = ev.RoleId;
-
-        if (!_userAuthData.TryGetValue(userId, out var userData))
-            return;
-
-        // Only add if not already present
-        if (!userData.RoleIds.Contains(roleId))
-        {
-            // Update user's roles
-            _userAuthData[userId] = userData with
-            {
-                RoleIds = userData.RoleIds.Add(roleId)
-            };
-
-            // Update users-by-role index
-            var usersInRole = _usersByRole.GetOrAdd(roleId, _ => new ConcurrentHashSet<UserIdentifier>());
-            usersInRole.Add(userId);
-        }
-
-        await Task.CompletedTask;
+        var roles = RolesOf(userId);
+        roles.Set(roles.Roles.Add(ev.RoleId));
+        _usersByRole.GetOrAdd(ev.RoleId, _ => new ConcurrentHashSet<UserIdentifier>()).Add(userId);
+        return Task.CompletedTask;
     }
 
-    private async Task Given(Metadata m, RoleRemoved ev)
+    private Task Given(Metadata m, RoleRemoved ev)
     {
         var userId = m.StreamId<UserIdentifier>();
-        var roleId = ev.RoleId;
-
-        if (!_userAuthData.TryGetValue(userId, out var userData))
-            return;
-
-        // Only remove if actually present
-        if (userData.RoleIds.Contains(roleId))
-        {
-            // Update user's roles
-            _userAuthData[userId] = userData with
-            {
-                RoleIds = userData.RoleIds.Remove(roleId)
-            };
-
-            // Update users-by-role index
-            if (_usersByRole.TryGetValue(roleId, out var usersInRole))
-            {
-                usersInRole.TryRemove(userId);
-            }
-        }
-
-        await Task.CompletedTask;
+        var roles = RolesOf(userId);
+        roles.Set(roles.Roles.Remove(ev.RoleId));
+        if (_usersByRole.TryGetValue(ev.RoleId, out var usersInRole))
+            usersInRole.TryRemove(userId);
+        return Task.CompletedTask;
     }
 
     private async Task Given(Metadata m, ClaimAdded ev)
@@ -228,23 +196,20 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
         await Task.CompletedTask;
     }
 
-    private async Task Given(Metadata m, AuthorizationUserDeleted ev)
+    private Task Given(Metadata m, AuthorizationUserDeleted ev)
     {
         var userId = m.StreamId<UserIdentifier>();
 
-        if (_userAuthData.TryRemove(userId, out var userData))
+        if (_userAuthData.TryRemove(userId, out _))
         {
-            // Remove user from all role indices
-            foreach (var roleId in userData.RoleIds)
-            {
+            var roles = RolesOf(userId);
+            foreach (var roleId in roles.Roles)
                 if (_usersByRole.TryGetValue(roleId, out var usersInRole))
-                {
                     usersInRole.TryRemove(userId);
-                }
-            }
+            roles.Set([]);
         }
 
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     #endregion
@@ -254,7 +219,7 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
     // Subscribe directly to role events to maintain role information
     private async Task Given(Metadata m, RoleCreated ev)
     {
-        var roleId = m.StreamId<RoleIdentifier>(); // Using the event payload directly since this is not from role's stream
+        var roleId = m.StreamId<RoleIdentifier>();
 
         _roleInfo[roleId] = new RoleInfo
         {
@@ -296,7 +261,7 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
         await Task.CompletedTask;
     }
 
-    private async Task Given(Metadata m, RoleDeleted ev)
+    private Task Given(Metadata m, RoleDeleted ev)
     {
         var roleId = m.StreamId<RoleIdentifier>();
 
@@ -314,17 +279,12 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
             // Remove role from all users who had it
             foreach (var userId in usersInRole)
             {
-                if (_userAuthData.TryGetValue(userId, out var userData))
-                {
-                    _userAuthData[userId] = userData with
-                    {
-                        RoleIds = userData.RoleIds.Remove(roleId)
-                    };
-                }
+                var roles = RolesOf(userId);
+                roles.Set(roles.Roles.Remove(roleId));
             }
         }
 
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     #endregion
@@ -355,8 +315,7 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
     /// <returns>True if the user is in the role; otherwise, false.</returns>
     public bool IsInRole(UserIdentifier userId, RoleIdentifier roleId)
     {
-        return _userAuthData.TryGetValue(userId, out var userData) &&
-               userData.RoleIds.Contains(roleId);
+        return _userAuthData.ContainsKey(userId) && RolesOf(userId).Contains(roleId);
     }
 
     /// <summary>
@@ -366,10 +325,10 @@ public partial class UserAuthorizationModel : ICaughtUpHandler
     /// <returns>An immutable list of role names.</returns>
     public ImmutableList<string> GetRoleNames(UserIdentifier userId)
     {
-        if (!_userAuthData.TryGetValue(userId, out var userData))
+        if (!_userAuthData.ContainsKey(userId))
             return ImmutableList<string>.Empty;
 
-        return userData.RoleIds
+        return RolesOf(userId).Roles
             .Select(roleId => _roleInfo.TryGetValue(roleId, out var info) ? info.Name : null)
             .Where(name => name != null)
             .ToImmutableList();
