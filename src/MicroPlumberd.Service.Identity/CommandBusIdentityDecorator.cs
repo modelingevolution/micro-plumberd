@@ -47,11 +47,22 @@ namespace MicroPlumberd.Services.Identity
     class CommandBusIdentityDecorator(ICommandBus commandBus, IUserAuthContext auth, HandlerScope scope) : ICommandBus
     {
         /// <summary>
-        /// A door's flow and user (the app's callback), or null in a handler's scope: a command sent while a command or an
-        /// event is being handled is internal (hop = the handled one's + 1) and keeps the handled one's context.
+        /// A door's flow and user (the app's callback), or null when the send keeps the current context: in a handler's
+        /// scope a command sent while a command or an event is being handled is internal (hop = the handled one's + 1) and
+        /// keeps the handled one's context; and a context the app opened itself with a user (an on-behalf route) is the
+        /// door's context, hop 0, checked as that user.
         /// </summary>
         private async ValueTask<(Flow Flow, string? User)?> Door() =>
-            scope.KeepsAmbientContext && OperationContext.Current is not null ? null : (await auth.GetCurrentFlow(), await auth.GetCurrentUserId());
+            OperationContext.Current is { } current && (scope.KeepsAmbientContext || OpenedByTheApp(current))
+                ? null
+                : (await auth.GetCurrentFlow(), await auth.GetCurrentUserId());
+
+        /// <summary>
+        /// The app opened <paramref name="context"/> and named its user. Every context the plumbing opens to run a handler
+        /// carries a hop (the store path, a subscription, the direct path); one the app opened carries none. The flow cannot
+        /// tell them apart: the direct path gives the handler the sender's flow.
+        /// </summary>
+        private static bool OpenedByTheApp(OperationContext context) => context.GetHop() is null && context.GetUserId() is not null;
 
         /// <summary>
         /// Enters the operation context in the sending method itself. Synchronous on purpose: a context set inside an
@@ -60,7 +71,7 @@ namespace MicroPlumberd.Services.Identity
         private static OperationContext.ContextScope Enter((Flow Flow, string? User)? door)
         {
             if (door is not { } d) return OperationContext.GetOrCreate(Flow.Component);
-            // A door's send starts a context of its own, also inside the async flow of a handler (hop 0, the door's user).
+            // A door's send starts a context of its own, also inside the async flow of a handler (hop 0, the callback's user).
             OperationContext.ClearContext();
             var context = OperationContext.GetOrCreate(d.Flow);
             context.cx.SetUserId(d.User);
