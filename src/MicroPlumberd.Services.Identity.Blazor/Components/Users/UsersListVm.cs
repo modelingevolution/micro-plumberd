@@ -7,9 +7,10 @@ namespace MicroPlumberd.Services.Identity.Blazor.Components.Users;
 
 /// <summary>
 /// The users page of one circuit: a row per user of <see cref="UsersModel"/> and a column per role of
-/// <see cref="RolesModel"/>, both following their read model; each cell ticks the user's membership of the role
-/// (epic 169 mockup <c>users</c>). Nothing on it changes while it is shown; the rows, the columns and the cells raise
-/// their own changes.
+/// <see cref="RolesModel"/>; each cell ticks the user's membership of the role (epic 169 mockup <c>users</c>).
+/// Rows and columns follow users and roles being added and deleted; each tick follows the user's roles. A user's name
+/// and e-mail and a role's label on a row are read when the row is made.
+/// The page observes the singleton read models only through its own two views, which <see cref="Dispose"/> releases.
 /// </summary>
 public sealed class UsersListVm : IDisposable
 {
@@ -24,7 +25,7 @@ public sealed class UsersListVm : IDisposable
         _authorization = authorization;
         _bus = bus;
         _permissions = permissions;
-        Roles = roles.Items;
+        Roles = new ObservableCollectionView<Role>(roles.Items);
         Rows = new ObservableCollectionView<UserRowVm, User>(Row, users.Items);
     }
 
@@ -32,10 +33,14 @@ public sealed class UsersListVm : IDisposable
     public ObservableCollectionView<UserRowVm, User> Rows { get; }
 
     /// <summary>One column per role, in the read model's order.</summary>
-    public IReadOnlyList<Role> Roles { get; }
+    public ObservableCollectionView<Role> Roles { get; }
 
-    /// <inheritdoc/>
-    public void Dispose() => Rows.Dispose();
+    /// <summary>Releases the two views from the singleton read models.</summary>
+    public void Dispose()
+    {
+        Rows.Dispose();
+        Roles.Dispose();
+    }
 
     private UserRowVm Row(User user)
     {

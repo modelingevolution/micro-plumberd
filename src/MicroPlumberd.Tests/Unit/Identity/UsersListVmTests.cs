@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Reflection;
 using System.Text.Json;
 using Bunit;
 using FluentAssertions;
@@ -101,6 +103,38 @@ public class UsersListVmTests : IDisposable
         _bus.Received(1).SendAsync(_clerk, Arg.Is<AddUserToRole>(c => c.Role == _accountant),
             Arg.Any<TimeSpan?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public void ClosingThePage_LeavesNoHandlerOnTheSingletonReadModels()
+    {
+        var roles = _services.GetRequiredService<RolesModel>().Items;
+        var users = _services.GetRequiredService<UsersModel>().Items;
+        var clerkRoles = _services.GetRequiredService<UserAuthorizationModel>().RolesOf(_clerk);
+        var before = (Handlers(roles), Handlers(users), Handlers(clerkRoles));
+
+        using var scope = _services.GetRequiredService<IServiceScopeFactory>().CreateScope();
+        var page = scope.ServiceProvider.GetRequiredService<UsersListVm>();
+        var ctx = new TestContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        ctx.RenderComponent<UsersList>(p => p.Add(c => c.Vm, page));
+        (Handlers(roles), Handlers(users), Handlers(clerkRoles)).Should().Be((before.Item1 + 1, before.Item2 + 1, before.Item3 + 2),
+            "control: the open page observes the roles and the users through its views, and each of the clerk's two ticks his roles");
+
+        ctx.Dispose();
+        page.Dispose();
+
+        (Handlers(roles), Handlers(users), Handlers(clerkRoles)).Should().Be(before);
+    }
+
+    private static int Handlers<T>(ReadOnlyObservableCollection<T> items) =>
+        Handlers(items, typeof(ReadOnlyObservableCollection<T>), "CollectionChanged");
+
+    private static int Handlers(UserRoles roles) => Handlers(roles, typeof(UserRoles), nameof(UserRoles.PropertyChanged));
+
+    private static int Handlers(object source, Type declaring, string eventField) =>
+        (declaring.GetField(eventField, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(source) as Delegate)?
+            .GetInvocationList().Length ?? 0;
 
     private UserRowVm Clerk() => _list.Rows.Single(r => r.UserName == "clerk");
 

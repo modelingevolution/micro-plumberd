@@ -1,7 +1,7 @@
 @* The users page (epic 169 mockup "users"): a row per user, a column per role, a tick per membership. *@
 
 <Observable Source="Vm.Rows" Context="rows">
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3" data-testid="users-count">@rows.Count users</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3" data-testid="users-count">@rows.Count @(rows.Count == 1 ? "user" : "users")</MudText>
 </Observable>
 <MudSimpleTable Dense="true" Hover="true" Outlined="true" data-testid="users-table">
     <thead>
@@ -17,7 +17,7 @@
         <ObservableForEach ItemSource="Vm.Rows" Context="row">
             <tr data-testid="user-row" data-user="@row.UserName">
                 <td>@row.UserName</td>
-                <td>@row.Email</td>
+                <td class="mono">@row.Email</td>
                 <ObservableForEach ItemSource="Vm.Roles" Context="role">
                     <td class="mud-typography-align-center"><UserRoleCell Vm="row.Cell(role)" /></td>
                 </ObservableForEach>
@@ -26,7 +26,7 @@
     </tbody>
 </MudSimpleTable>
 <Observable Source="Vm.Rows" Context="rows">
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">@(rows.Count == 0 ? "0 of 0" : $"1–{rows.Count} of {rows.Count}")</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">1–@rows.Count of @rows.Count</MudText>
 </Observable>
 
 @code {

@@ -17,7 +17,6 @@ public sealed class UserRoles : INotifyPropertyChanged
 
     internal void Set(ImmutableHashSet<RoleIdentifier> roles)
     {
-        if (ReferenceEquals(Roles, roles)) return;
         Roles = roles;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Roles)));
     }

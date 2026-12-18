@@ -38,7 +38,6 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="10.0.16" />
     <PackageReference Include="ModelingEvolution.Observable.Blazor" Version="0.0.10" />
     <PackageReference Include="MudBlazor" Version="9.4.0" />
   </ItemGroup>
