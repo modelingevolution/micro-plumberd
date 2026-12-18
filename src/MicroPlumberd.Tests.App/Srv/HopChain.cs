@@ -1,4 +1,5 @@
 using MicroPlumberd.Services;
+using MicroPlumberd.Services.Identity;
 
 namespace MicroPlumberd.Tests.App.Srv;
 
@@ -37,7 +38,7 @@ public record HopProcessed { public Guid Id { get; init; } = Guid.NewGuid(); }
 [OutputStream("HopPinged")]
 public record HopPinged { public string Key { get; init; } = ""; }
 
-/// <summary>Each handler logs its command and the hop it was handled at, then sends the next level.</summary>
+/// <summary>Each handler logs its command, the hop it was handled at and the user it was handled for, then sends the next level.</summary>
 [CommandHandler]
 public partial class HopChainHandler(ICommandBus bus, IPlumber plumber)
 {
@@ -54,7 +55,8 @@ public partial class HopChainHandler(ICommandBus bus, IPlumber plumber)
     public Task Handle(string id, HopProcessed cmd) { Log(id, "processed"); return Task.CompletedTask; }
 
     private static void Log(string id, string what) =>
-        HandlerStepLog.Write(id, new HandlerStep($"{what}:{OperationContext.Current?.GetHop()}", Guid.Empty));
+        HandlerStepLog.Write(id, new HandlerStep($"{what}:{OperationContext.Current?.GetHop()}",
+            UserIdentifier.TryParse(OperationContext.Current?.GetUserId(), null, out var user) ? user.Id : Guid.Empty));
 }
 
 /// <summary>A scoped processor: it reacts to <see cref="HopPinged"/> by sending <see cref="HopProcessed"/> on its scope's bus,
