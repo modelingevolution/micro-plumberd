@@ -345,17 +345,16 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
         operationContext.SetCommandName(cmdName);
         operationContext.SetCommandId(cmdId);
 
-        Stopwatch sw = new Stopwatch();
+        var sw = Stopwatch.StartNew();
         try
         {
-            sw.Start();
             await ch.Execute(recipientId, command);
             log.LogDebug("Command {CommandType} executed.", command.GetType().Name);
             var evt = new CommandExecuted() { CommandId = cmdId, Duration = sw.Elapsed };
             var evtName = $"{cmdName}Executed";
 
             await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
-            log.LogDebug("Command {CommandType} appended to session steam {CommandStream}.", command.GetType().Name,
+            log.LogDebug("Command {CommandType} appended to session stream {CommandStream}.", command.GetType().Name,
                 cmdStream);
 
         }
@@ -390,7 +389,7 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
             var evt = CommandFailed.Create(cmdId, ex.Message, sw.Elapsed, (HttpStatusCode)ex.Code, faultData);
             var evtName = $"{cmdName}Failed<{faultData.GetType().Name}>";
             await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
-            log.LogDebug(ex, "Command {CommandType}Failed<{FaultType}> appended to session steam {CommandStream}.",
+            log.LogDebug(ex, "Command {CommandType}Failed<{FaultType}> appended to session stream {CommandStream}.",
                 command.GetType().Name,
                 faultData.GetType().Name,
                 cmdStream);
@@ -406,7 +405,7 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
             };
             var evtName = $"{cmdName}Failed";
             await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
-            log.LogDebug(ex, "Command {CommandType}Failed appended to session steam {CommandStream}.", command.GetType().Name,
+            log.LogDebug(ex, "Command {CommandType}Failed appended to session stream {CommandStream}.", command.GetType().Name,
                 cmdStream);
         }
     }
