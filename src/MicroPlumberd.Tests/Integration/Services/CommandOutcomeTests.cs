@@ -113,6 +113,7 @@ public class CommandOutcomeTests(EventStoreServer store) : IClassFixture<EventSt
 
         await _handler.Received(1).Execute(_recipient, next);
         var outcome = await OnlyOutcome();
+        outcome.EventType.Should().Be("OrderedKindAExecuted");
         JsonSerializer.Deserialize<CommandExecuted>(outcome.Data.Span)!.CommandId.Should().Be(next.Id);
     }
 
