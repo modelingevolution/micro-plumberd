@@ -345,69 +345,69 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
         operationContext.SetCommandName(cmdName);
         operationContext.SetCommandId(cmdId);
 
+        Exception? handlerError = null;
         var sw = Stopwatch.StartNew();
         try
         {
             await ch.Execute(recipientId, command);
-            log.LogDebug("Command {CommandType} executed.", command.GetType().Name);
-            var evt = new CommandExecuted() { CommandId = cmdId, Duration = sw.Elapsed };
-            var evtName = $"{cmdName}Executed";
-
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
-            log.LogDebug("Command {CommandType} appended to session stream {CommandStream}.", command.GetType().Name,
-                cmdStream);
-
-        }
-        catch (ValidationException ex)
-        {
-            var evt = new CommandFailed()
-            {
-                CommandId = cmdId,
-                Duration = sw.Elapsed,
-                Message = ex.Message,
-                Code = HttpStatusCode.BadRequest
-            };
-            var evtName = $"{cmdName}Failed";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
-        }
-        catch (FaultException ex) when (ex.GetFaultData() is null)
-        {
-            // a fault with a code and no data (the permission check's 403)
-            var evt = new CommandFailed()
-            {
-                CommandId = cmdId,
-                Duration = sw.Elapsed,
-                Message = ex.Message,
-                Code = (HttpStatusCode)ex.Code
-            };
-            var evtName = $"{cmdName}Failed";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
-        }
-        catch (FaultException ex)
-        {
-            var faultData = ex.GetFaultData();
-            var evt = CommandFailed.Create(cmdId, ex.Message, sw.Elapsed, (HttpStatusCode)ex.Code, faultData);
-            var evtName = $"{cmdName}Failed<{faultData.GetType().Name}>";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
-            log.LogDebug(ex, "Command {CommandType}Failed<{FaultType}> appended to session stream {CommandStream}.",
-                command.GetType().Name,
-                faultData.GetType().Name,
-                cmdStream);
         }
         catch (Exception ex)
         {
-            var evt = new CommandFailed()
-            {
-                CommandId = cmdId,
-                Duration = sw.Elapsed,
-                Message = ex.Message,
-                Code = HttpStatusCode.InternalServerError
-            };
-            var evtName = $"{cmdName}Failed";
-            await plumber.AppendEventToStream(operationContext, cmdStream, evt, StreamState.Any, evtName);
-            log.LogDebug(ex, "Command {CommandType}Failed appended to session stream {CommandStream}.", command.GetType().Name,
-                cmdStream);
+            handlerError = ex;
         }
+
+        var (outcome, eventName) = Outcome(cmdId, cmdName, sw.Elapsed, handlerError);
+
+        // A lost acknowledgement can mean the write landed. Reuse its id and bytes on the repeat.
+        EventData? data = null;
+        async Task Append()
+        {
+            data ??= await plumber.PrepareEventForStream(operationContext, cmdStream, outcome, eventName);
+            await AppendOutcome(cmdStream, data);
+        }
+
+        try
+        {
+            await Append();
+        }
+        catch (Exception first)
+        {
+            try
+            {
+                await Append();
+            }
+            catch (Exception second)
+            {
+                Console.Error.WriteLine(
+                    $"Could not append {outcome.GetType().Name} ({eventName}) to stream {cmdStream}. " +
+                    $"Command {command.GetType()} {cmdId}, recipient {recipientId}, session {sessionId}, handler {typeof(THandler)}." +
+                    (handlerError is null ? "" : $"\nHandler error: {handlerError}") +
+                    $"\nFirst append: {first}\nSecond append: {second}");
+                return;
+            }
+        }
+
+        log.LogDebug(handlerError, "Appended {Outcome} to session stream {CommandStream}.", eventName, cmdStream);
+    }
+
+    protected virtual Task AppendOutcome(string stream, EventData data) =>
+        plumber.Client.AppendToStreamAsync(stream, StreamState.Any, [data]);
+
+    private static (ICommandSource Outcome, string Name) Outcome(Guid id, string name, TimeSpan duration, Exception? error)
+    {
+        if (error is null)
+            return (new CommandExecuted { CommandId = id, Duration = duration }, $"{name}Executed");
+
+        var code = error switch
+        {
+            ValidationException => HttpStatusCode.BadRequest,
+            FaultException fault => (HttpStatusCode)fault.Code,
+            _ => HttpStatusCode.InternalServerError
+        };
+        if (error is FaultException ex && ex.GetFaultData() is { } faultData)
+            return (CommandFailed.Create(id, error.Message, duration, code, faultData), $"{name}Failed<{faultData.GetType().Name}>");
+
+        return (new CommandFailed { CommandId = id, Duration = duration, Message = error.Message, Code = code }, $"{name}Failed");
     }
 
 }
