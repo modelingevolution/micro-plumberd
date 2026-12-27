@@ -52,6 +52,14 @@ public static class ProjectionQueryHash
             new KurrentDB.Client.StreamMetadata(customMetadata: custom), cancellationToken: token);
     }
 
+    /// <summary>Takes <paramref name="hash"/> back, if it is still the one stored: no hash is known then.</summary>
+    internal static async Task RemoveAsync(KurrentDBClient client, string projection, string hash)
+    {
+        var (stored, at) = await ReadStateAsync(client, projection);
+        if (stored == hash)
+            await client.SetStreamMetadataAsync(StreamFor(projection), at, new KurrentDB.Client.StreamMetadata());
+    }
+
     /// <summary>
     /// The projection's OWN hash and the revision of its hash stream's metadata, as the expected state a conditional store
     /// needs: <see cref="StreamState.NoStream"/> when no hash was ever stored.
