@@ -1,10 +1,12 @@
 using Grpc.Core;
 using FluentAssertions;
+using FluentAssertions.Execution;
 using KurrentDB.Client;
 using MicroPlumberd.Testing;
 using MicroPlumberd.Tests.App.Domain;
 using MicroPlumberd.Tests.App.Infrastructure;
 using MicroPlumberd.Tests.Utils;
+using NSubstitute;
 
 namespace MicroPlumberd.Tests.Integration;
 
@@ -227,6 +229,128 @@ public class JoinProjectionConflictTests : IAsyncDisposable, IDisposable
         (await ProjectionQueryHash.ReadAsync(plumber.Client, ModelStream)).Should().NotBeNull("the hash is stored");
         (await ProjectionsNamed(ModelStream)).Should().Be(1);
         (await Plumber.Create(_eventStore.GetEventStoreSettings()).TryCreateJoinProjection<FooModel>()).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// The store registers the name of a new projection before the projection itself can be found: in between, a create is
+    /// answered "Conflict" and an update "NotFound". Here the update really meets a projection that is not there yet; it is
+    /// tried again and succeeds once the projection exists.
+    /// </summary>
+    [Fact]
+    public async Task AnUpdateAnsweredNotFound_IsTriedAgain_AndSucceedsOnceTheProjectionIsThere()
+    {
+        await _eventStore.StartInDocker();
+        await WithStoreReady(async () => (await plumber.ProjectionRegister.Get(ModelStream)).Should().BeNull());
+        var events = plumber.TypeHandlerRegisters.GetEventNamesFor<FooModel>().ToArray();
+        var query = KurrentDBProjectionManagementClientExtensions.CreateJoinQuery(ModelStream, events);
+        var listed = Substitute.For<IProjectionRegister>();   // says the projection exists, so the ensure goes straight to the update
+        var any = await plumber.ProjectionManagementClient.ListContinuousAsync().FirstAsync();
+        listed.Get(ModelStream).Returns(any);
+
+        var updates = 0;
+        KurrentDBProjectionManagementClientExtensions.OnQueryUpdateForTests = (management, stream) =>
+        {
+            if (!ReferenceEquals(management, plumber.ProjectionManagementClient) || stream != ModelStream) return;
+            if (Interlocked.Increment(ref updates) == 2)
+                management.CreateContinuousAsync(stream, query, false).GetAwaiter().GetResult();
+        };
+        try
+        {
+            (await plumber.ProjectionManagementClient.TryCreateJoinProjection(plumber.Client, ModelStream, listed, events))
+                .Should().BeTrue("the second attempt finds the projection and updates it");
+        }
+        finally { KurrentDBProjectionManagementClientExtensions.OnQueryUpdateForTests = null; }
+
+        updates.Should().Be(2);
+        (await ProjectionQueryHash.ReadAsync(plumber.Client, ModelStream)).Should().Be(ProjectionQueryHash.Of(query));
+    }
+
+    /// <summary>
+    /// A projection taken over after a Conflict, whose update fails for good. Only the update enables emitting, so the next
+    /// start must send it again: a hash stored for an update that never went through would make every later start skip it, and
+    /// the store faults a projection that links without being allowed to emit.
+    /// </summary>
+    [Fact]
+    public async Task AfterAnUpdateThatFailed_TheNextStartSendsItAgain_AndTheProjectionLinksItsEvents()
+    {
+        await _eventStore.StartInDocker();
+        await WithStoreReady(async () => (await plumber.ProjectionRegister.Get(ModelStream)).Should().BeNull("loaded before it exists"));
+        var query = KurrentDBProjectionManagementClientExtensions.CreateJoinQuery(ModelStream,
+            plumber.TypeHandlerRegisters.GetEventNamesFor<FooModel>());
+        await plumber.ProjectionManagementClient.CreateContinuousAsync(ModelStream, query, false);   // created, not yet updated
+
+        var wait = KurrentDBProjectionManagementClientExtensions.ConflictHashWait;
+        KurrentDBProjectionManagementClientExtensions.ConflictHashWait = TimeSpan.FromMilliseconds(300);
+        KurrentDBProjectionManagementClientExtensions.OnQueryUpdateForTests = (management, stream) =>
+        {
+            if (ReferenceEquals(management, plumber.ProjectionManagementClient) && stream == ModelStream)
+                throw new RpcException(new Status(StatusCode.Internal, "injected: the update does not go through"));
+        };
+        try
+        {
+            (await Record.ExceptionAsync(() => plumber.TryCreateJoinProjection<FooModel>())).Should().BeOfType<RpcException>();
+        }
+        finally
+        {
+            KurrentDBProjectionManagementClientExtensions.OnQueryUpdateForTests = null;
+            KurrentDBProjectionManagementClientExtensions.ConflictHashWait = wait;
+        }
+
+        var nextStart = Plumber.Create(_eventStore.GetEventStoreSettings());
+        var updated = await nextStart.TryCreateJoinProjection<FooModel>();
+        await nextStart.SaveNew(FooAggregate.Open("Hello"));
+
+        await UpdatedAndLinked(nextStart, updated);
+    }
+
+    /// <summary>
+    /// A projection that never got its update although its hash is stored (a process that ended in between, for one). It runs
+    /// until its first event, then the store faults it: "'emit' is not allowed". The next start sends the update again, and
+    /// the event from before is linked.
+    /// </summary>
+    [Fact]
+    public async Task AProjectionFaultedBecauseItMayNotEmit_IsUpdatedAtTheNextStart_ThoughItsHashFits()
+    {
+        await _eventStore.StartInDocker();
+        var query = KurrentDBProjectionManagementClientExtensions.CreateJoinQuery(ModelStream,
+            plumber.TypeHandlerRegisters.GetEventNamesFor<FooModel>());
+        await WithStoreReady(() => plumber.ProjectionManagementClient.CreateContinuousAsync(ModelStream, query, false));
+        await ProjectionQueryHash.StoreAsync(plumber.Client, ModelStream, ProjectionQueryHash.Of(query));
+        await plumber.SaveNew(FooAggregate.Open("Hello"));
+        var faulted = DateTime.UtcNow.AddSeconds(30);
+        while (!(await plumber.ProjectionManagementClient.GetStatusAsync(ModelStream))!.Status.StartsWith("Faulted"))
+        {
+            DateTime.UtcNow.Should().BeBefore(faulted, "the store faults a projection that links without being allowed to emit");
+            await Task.Delay(100);
+        }
+
+        var updated = await plumber.TryCreateJoinProjection<FooModel>();
+
+        await UpdatedAndLinked(plumber, updated);
+        var further = Plumber.Create(_eventStore.GetEventStoreSettings());
+        (await further.TryCreateJoinProjection<FooModel>()).Should().BeFalse("the projection is repaired: nothing is sent again");
+        await further.SaveNew(FooAggregate.Open("World"));
+        (await EventsOfTheModel(further, 2)).Should().Be(2, "each event is linked once");
+    }
+
+    private static async Task UpdatedAndLinked(IPlumber start, bool updated)
+    {
+        var events = await EventsOfTheModel(start, 1);
+
+        using var both = new AssertionScope();
+        updated.Should().BeTrue("the update that never went through is sent again");
+        events.Should().Be(1, "the projection may emit, so the event reaches the model");
+    }
+
+    /// <summary>How many events a new model receives: waits for the expected ones, then a moment for one too many.</summary>
+    private static async Task<int> EventsOfTheModel(IPlumber start, int expected)
+    {
+        var model = new FooModel(new InMemoryAssertionDb());
+        await using var subscription = await start.SubscribeEventHandler(model);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (model.AssertionDb.Index.Count < expected && DateTime.UtcNow < deadline) await Task.Delay(100);
+        await Task.Delay(1000);
+        return model.AssertionDb.Index.Count;
     }
 
     // card microplumberd-projection-register-invalidation: the register (loaded once per process) is dropped after an ensure
