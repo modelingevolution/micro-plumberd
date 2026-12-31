@@ -13,7 +13,6 @@ namespace MicroPlumberd.Services.Identity.ReadModels
     [OutputStream("UsersModel_v1")]
     public partial class UsersModel : ICaughtUpHandler
     {
-
         // Readiness (feature-001 design.md §2): the seed runner waits for this before its first read.
         private readonly TaskCompletionSource _live = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -31,6 +30,7 @@ namespace MicroPlumberd.Services.Identity.ReadModels
             _live.TrySetResult();
             return Task.CompletedTask;
         }
+
         // Primary collection - clustered index
         private readonly ConcurrentDictionary<UserIdentifier, User> _usersById = new();
 
@@ -201,7 +201,6 @@ namespace MicroPlumberd.Services.Identity.ReadModels
             await Task.CompletedTask;
         }
 
-      
         private async Task Given(Metadata m, TwoFactorChanged ev)
         {
             var userId = m.StreamId<UserIdentifier>();
