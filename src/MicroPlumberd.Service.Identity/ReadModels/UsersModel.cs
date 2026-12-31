@@ -13,7 +13,6 @@ namespace MicroPlumberd.Services.Identity.ReadModels
     [OutputStream("UsersModel_v1")]
     public partial class UsersModel : ICaughtUpHandler
     {
-
         // Readiness (feature-001 design.md §2): the seed runner waits for this before its first read.
         private readonly TaskCompletionSource _live = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -31,8 +30,12 @@ namespace MicroPlumberd.Services.Identity.ReadModels
             _live.TrySetResult();
             return Task.CompletedTask;
         }
+
         // Primary collection - clustered index
         private readonly ConcurrentDictionary<UserIdentifier, User> _usersById = new();
+
+        // Accounts whose password is read and whose profile is not yet: the stream may hold them in either order.
+        private readonly ConcurrentDictionary<UserIdentifier, User> _withoutProfile = new();
 
         // Observable collection for UI binding
         private readonly ObservableCollection<User> _items = new();
@@ -62,18 +65,13 @@ namespace MicroPlumberd.Services.Identity.ReadModels
         private async Task Given(Metadata m, UserProfileCreated ev)
         {
             var userId = m.StreamId<UserIdentifier>();
-            // Create a new user object
-            var user = new User
-            {
-                Id = userId.ToString(),
-                UserName = ev.UserName,
-                NormalizedUserName = ev.NormalizedUserName,
-                Email = ev.Email,
-                NormalizedEmail = ev.NormalizedEmail,
-                EmailConfirmed = false,
-                PhoneNumber = ev.PhoneNumber,
-                PhoneNumberConfirmed = false
-            };
+            if (!_withoutProfile.TryRemove(userId, out var user))
+                user = new User { Id = userId.ToString() };
+            user.UserName = ev.UserName;
+            user.NormalizedUserName = ev.NormalizedUserName;
+            user.Email = ev.Email;
+            user.NormalizedEmail = ev.NormalizedEmail;
+            user.PhoneNumber = ev.PhoneNumber;
 
             // Add to primary collection
             if (_usersById.TryAdd(userId, user))
@@ -98,13 +96,10 @@ namespace MicroPlumberd.Services.Identity.ReadModels
 
         private async Task Given(Metadata m, IdentityUserCreated ev)
         {
-            var userId = m.StreamId<UserIdentifier>();
-            if (_usersById.TryGetValue(userId, out var user))
-            {
-                user.PasswordHash = ev.PasswordHash;
-                //user.SecurityStamp = null;
-                user.LockoutEnabled = ev.LockoutEnabled;
-            }
+            var user = UserOf(m.StreamId<UserIdentifier>());
+            // A password that is there already is a changed one, stored before the account's first.
+            user.PasswordHash ??= ev.PasswordHash;
+            user.LockoutEnabled = ev.LockoutEnabled;
 
             await Task.CompletedTask;
         }
@@ -201,18 +196,11 @@ namespace MicroPlumberd.Services.Identity.ReadModels
 
         private async Task Given(Metadata m, PasswordChanged ev)
         {
-            var userId = m.StreamId<UserIdentifier>();
-
-            if (_usersById.TryGetValue(userId, out var user))
-            {
-                user.PasswordHash = ev.PasswordHash;
-                //user.SecurityStamp = ev.SecurityStamp;
-            }
+            UserOf(m.StreamId<UserIdentifier>()).PasswordHash = ev.PasswordHash;
 
             await Task.CompletedTask;
         }
 
-      
         private async Task Given(Metadata m, TwoFactorChanged ev)
         {
             var userId = m.StreamId<UserIdentifier>();
@@ -408,6 +396,10 @@ namespace MicroPlumberd.Services.Identity.ReadModels
         #endregion
 
         #region Helper Methods
+
+        /// <summary>The user with this id, or the one that waits for its profile.</summary>
+        private User UserOf(UserIdentifier id) =>
+            _usersById.TryGetValue(id, out var user) ? user : _withoutProfile.GetOrAdd(id, i => new User { Id = i.ToString() });
 
         private UserIdentifier GetUserIdentifier(string userId)
         {
