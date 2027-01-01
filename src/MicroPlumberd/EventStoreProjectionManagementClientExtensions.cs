@@ -33,8 +33,8 @@ public static class KurrentDBProjectionManagementClientExtensions
     {
         var query = CreateJoinQuery(outputStream, eventTypes);
 
-        if (await client.ListContinuousAsync().AnyAsync(x => x.Name == outputStream))
-            return await UpdateIfChanged(client, esClient, outputStream, query);
+        if (await client.ListContinuousAsync().FirstOrDefaultAsync(x => x.Name == outputStream) is { } listed)
+            return await UpdateIfChanged(client, esClient, listed, outputStream, query);
         else
             return await CreateAndStoreHash(client, esClient, outputStream, query);
     }
@@ -100,8 +100,8 @@ public static class KurrentDBProjectionManagementClientExtensions
             return earlier.Hash == mine.Hash ? false : throw DefinedTwice(outputStream, earlier, mine);
 
         bool changed;
-        if ((await register.Get(outputStream)) != null)
-            changed = await UpdateIfChanged(client, esClient, outputStream, query, token);
+        if (await register.Get(outputStream) is { } listed)
+            changed = await UpdateIfChanged(client, esClient, listed, outputStream, query, token);
         else
         {
             // A FAILED create invalidates too: what the store holds is then unknown, and a reload is the only honest answer.
@@ -122,11 +122,12 @@ public static class KurrentDBProjectionManagementClientExtensions
             "define the same output stream differently — e.g. two model types whose short names map to the same stream.");
 
     private static async Task<bool> UpdateIfChanged(KurrentDBProjectionManagementClient client, KurrentDBClient esClient,
-        string outputStream, string query, CancellationToken token = default)
+        ProjectionDetails listed, string outputStream, string query, CancellationToken token = default)
     {
         var newHash = ProjectionQueryHash.Of(query);
         var (existing, legacy) = await ProjectionQueryHash.ReadWithSourceAsync(esClient, outputStream, token);
-        if (existing == newHash)
+        // A projection the store faulted because it may not emit never got its update, whatever the hash says.
+        if (existing == newHash && listed.StateReason?.Contains(EmitNotAllowedDetail, StringComparison.Ordinal) != true)
         {
             // Recognised from the legacy location (the output stream's metadata, which the projection's own
             // writes can erase): move it to its own stream so it cannot be lost there again.
@@ -240,9 +241,20 @@ public static class KurrentDBProjectionManagementClientExtensions
 
         if (await ClaimHash(esClient, outputStream, mine, observed, token) is { } other)
             return other == mine ? false : throw Different(outputStream, other, mine, conflict);
-        await UpdateWithRetry(client, outputStream, query, token);
+        try { await UpdateWithRetry(client, outputStream, query, token); }
+        catch (Exception)
+        {
+            // The hash was stored for an update that did not go through: without it the next ensure sends the update again.
+            try { await ProjectionQueryHash.RemoveAsync(esClient, outputStream, mine); }
+            catch { /* the original failure is the one to report */ }
+            throw;
+        }
         return true;
     }
+
+    /// <summary>The state reason KurrentDB gives a projection it faulted at its first link because emitting was never enabled
+    /// (pinned by JoinProjectionConflictTests against a real store).</summary>
+    private const string EmitNotAllowedDetail = "'emit' is not allowed";
 
     private static InvalidOperationException Different(string outputStream, string existing, string mine, Exception cause) =>
         new($"Projection '{outputStream}' already exists with a DIFFERENT definition (query hash {existing}, this one {mine}); " +
@@ -310,8 +322,9 @@ public static class KurrentDBProjectionManagementClientExtensions
         }
     }
 
+    // NotFound, seen on an update: the projection's name is registered, the projection itself not there yet.
     private static bool IsTransient(RpcException ex) => ex.StatusCode is StatusCode.DeadlineExceeded
-        or StatusCode.Unavailable or StatusCode.Aborted or StatusCode.FailedPrecondition;
+        or StatusCode.Unavailable or StatusCode.Aborted or StatusCode.FailedPrecondition or StatusCode.NotFound;
 
     internal static string CreateJoinQuery(string outputStream, IEnumerable<string> eventTypes)
     {
