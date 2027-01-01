@@ -1242,20 +1242,23 @@ public class PlumberEngine : IPlumberReadOnlyConfig
     public async Task<IWriteResult> AppendEventToStream(OperationContext context, string streamId, object evt, StreamState? state = null, string? evtName = null,
         object? metadata = null, CancellationToken token = default)
     {
+        var data = await PrepareEventForStream(context, streamId, evt, evtName, metadata);
+        return await Client.AppendToStreamAsync(streamId, state ?? StreamState.Any, [data], cancellationToken: token);
+    }
+
+    internal async ValueTask<EventData> PrepareEventForStream(OperationContext context, string streamId, object evt,
+        string? evtName, object? metadata = null)
+    {
         if (string.IsNullOrEmpty(streamId)) throw new ArgumentException("steamId cannot be null or empty.");
         if (evt == null) throw new ArgumentException("Event cannot be null");
 
         if (EventAppending != null)
             await EventAppending(context, evt, streamId, metadata);
 
-        StreamState st = state ?? StreamState.Any;
-        var eventName = evtName ?? Conventions.GetEventNameConvention( null, evt.GetType());
-        var m = Conventions.GetMetadata(context, null, evt, metadata);
-        var evId = Conventions.GetEventIdConvention(context, null, evt);
-        var evData = MakeEvent(context,evId, eventName, evt, m);
-
-        var r = await Client.AppendToStreamAsync(streamId, st, [evData], cancellationToken: token);
-        return r;
+        var eventName = evtName ?? Conventions.GetEventNameConvention(null, evt.GetType());
+        var enrichedMetadata = Conventions.GetMetadata(context, null, evt, metadata);
+        var eventId = Conventions.GetEventIdConvention(context, null, evt);
+        return MakeEvent(context, eventId, eventName, evt, enrichedMetadata);
     }
 
     /// <summary>
