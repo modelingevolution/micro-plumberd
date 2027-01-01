@@ -378,11 +378,12 @@ abstract class CommandHandlerExecutorBase<THandler>(PlumberEngine plumber, ILogg
             }
             catch (Exception second)
             {
-                Console.Error.WriteLine(
-                    $"Could not append {outcome.GetType().Name} ({eventName}) to stream {cmdStream}. " +
-                    $"Command {command.GetType()} {cmdId}, recipient {recipientId}, session {sessionId}, handler {typeof(THandler)}." +
-                    (handlerError is null ? "" : $"\nHandler error: {handlerError}") +
-                    $"\nFirst append: {first}\nSecond append: {second}");
+                log.LogError(new AggregateException(first, second),
+                    "Could not append {Outcome} ({EventName}) to stream {CommandStream}. " +
+                    "Command {CommandType} {CommandId}, recipient {RecipientId}, session {SessionId}, handler {Handler}. " +
+                    "Handler error: {HandlerError}",
+                    outcome.GetType().Name, eventName, cmdStream, command.GetType(), cmdId, recipientId, sessionId,
+                    typeof(THandler), handlerError);
                 return;
             }
         }

@@ -7,7 +7,7 @@ using MicroPlumberd.Services;
 using MicroPlumberd.Testing;
 using MicroPlumberd.Tests.App.Srv;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 
 namespace MicroPlumberd.Tests.Integration.Services;
@@ -86,22 +86,12 @@ public class CommandOutcomeTests(EventStoreServer store) : IClassFixture<EventSt
         var lastError = new IOException("second write failed", new TimeoutException("no reply"));
         _executor.Failures.Enqueue(new IOException("first write failed"));
         _executor.Failures.Enqueue(lastError);
-        using var errors = new StringWriter();
-        var previous = Console.Error;
-        try
-        {
-            Console.SetError(errors);
-            await Handle(_command);
-        }
-        finally
-        {
-            Console.SetError(previous);
-        }
+        await Handle(_command);
 
         await _handler.Received(1).Execute(_recipient, _command);
         _executor.Attempts.Should().HaveCount(2);
         _executor.Attempts[1].Should().Be(_executor.Attempts[0]);
-        var report = errors.ToString();
+        var report = _executor.Errors.Should().ContainSingle().Subject;
         report.Should().Contain(typeof(OrderedKindA).FullName!).And.Contain(_command.Id.ToString())
             .And.Contain(_recipient).And.Contain($"session {_session}").And.Contain(nameof(OrderedKindsCommandHandler))
             .And.Contain(handlerFails ? nameof(CommandFailed) : nameof(CommandExecuted))
@@ -147,9 +137,17 @@ public class CommandOutcomeTests(EventStoreServer store) : IClassFixture<EventSt
             JsonSerializer.Deserialize<CommandFailed<WorkFault>>(outcome.Data.Span)!.Fault.Should().Be(new WorkFault("taken"));
     }
 
-    private sealed class Executor(PlumberEngine engine) : CommandHandlerSingletonExecutor<OrderedKindsCommandHandler>(
-        engine, NullLogger<CommandHandlerSingletonExecutor<OrderedKindsCommandHandler>>.Instance)
+    private sealed class Executor : CommandHandlerSingletonExecutor<OrderedKindsCommandHandler>
     {
+        private readonly ErrorLog _log;
+
+        public Executor(PlumberEngine engine) : this(engine, new ErrorLog()) { }
+
+        private Executor(PlumberEngine engine, ErrorLog log) : base(engine, log) => _log = log;
+
+        /// <summary>Every Error line the executor logged: its message, then each exception it carried.</summary>
+        public IReadOnlyList<string> Errors => _log.Lines;
+
         public Queue<Exception> Failures { get; } = new();
         public List<Uuid> Attempts { get; } = new();
         public bool LoseFirstAcknowledgement { get; set; }
@@ -162,6 +160,23 @@ public class CommandOutcomeTests(EventStoreServer store) : IClassFixture<EventSt
             await base.AppendOutcome(stream, data);
             CompletedWrites++;
             if (LoseFirstAcknowledgement && CompletedWrites == 1) throw new IOException("reply lost");
+        }
+    }
+
+    private sealed class ErrorLog : ILogger<CommandHandlerSingletonExecutor<OrderedKindsCommandHandler>>
+    {
+        public List<string> Lines { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel != LogLevel.Error) return;
+            var carried = exception is AggregateException all ? all.InnerExceptions : exception is null ? [] : [exception];
+            Lines.Add(string.Join('\n', carried.Select(e => e.ToString()).Prepend(formatter(state, exception))));
         }
     }
 
