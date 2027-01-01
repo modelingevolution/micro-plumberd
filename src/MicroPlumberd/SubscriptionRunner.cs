@@ -25,7 +25,7 @@ record SubscriptionRunnerState : ISubscriptionState
         Position = initialPosition;
     }
 
-    public KurrentDBClient.StreamSubscriptionResult Subscribe()
+    public ISubscriptionSession Subscribe()
     {
         // Loud guard against the SPIKE-2a/SPIKE-9 footgun: an index read stream is NOT directly subscribable —
         // SubscribeToStream("$idx-user-…") silently delivers ZERO events. Fail LOUD instead of hanging silent.
@@ -38,7 +38,7 @@ record SubscriptionRunnerState : ISubscriptionState
 
         var result = _client.SubscribeToStream(StreamName, Position, true, UserCredentials, CancellationToken);
         _subscription = result;
-        return result;
+        return new KurrentSubscriptionSession(result);
     }
 
     public void Advance(ResolvedEvent e) => Position = FromStream.After(e.OriginalEventNumber);
@@ -203,7 +203,7 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
     /// <summary>Optionally reports the initial subscription confirmation or failure to the caller.</summary>
     internal async Task<IEventHandler> WithHandler(IEventHandler model, TypeEventConverter func, TaskCompletionSource? subscribed)
     {
-        await Task.Factory.StartNew(async (_) =>
+        Task loop = Task.Factory.StartNew(async (_) =>
         {
             var l = plumber.Config.ServiceProvider.GetService<ILogger<SubscriptionRunner>>();
             while (!subscription.CancellationToken.IsCancellationRequested)
@@ -240,12 +240,12 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                     subscribed.TrySetException(ex);
                     return;
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (subscription.CancellationToken.IsCancellationRequested)
                 {
                     l?.LogDebug($"Subscription '{subscription.StreamName}' was canceled.");
                     return;
                 }
-                catch (ObjectDisposedException)
+                catch (ObjectDisposedException) when (subscription.CancellationToken.IsCancellationRequested)
                 {
                     l?.LogDebug($"Subscription '{subscription.StreamName}' was canceled.");
                     return;
@@ -257,11 +257,31 @@ class SubscriptionRunner(PlumberEngine plumber, ISubscriptionState subscription)
                 }
                 catch (Exception ex)
                 {
-                    l?.LogWarning($"Subscription '{subscription.StreamName}' was dropped. Will retry in 5sec.");
-                    await Task.Delay(5000, subscription.CancellationToken);
+                    // A cancellation or disposal raised by the transport, a gRPC timeout or a handler
+                    // timeout is not the subscription's own cancellation: log and retry instead of
+                    // stopping the read model for good.
+                    l?.LogWarning(ex, $"Subscription '{subscription.StreamName}' was dropped. Will retry in 5sec.");
+                    try
+                    {
+                        await Task.Delay(5000, subscription.CancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
                 }
             }
-        }, subscription, TaskCreationOptions.LongRunning);
+        }, subscription, TaskCreationOptions.LongRunning).Unwrap();
+
+        // Observe the loop task so a fault (including FailFastException) is not silently lost.
+        _ = loop.ContinueWith(t =>
+        {
+            var l = plumber.Config.ServiceProvider.GetService<ILogger<SubscriptionRunner>>();
+            l?.LogCritical(t.Exception, "Subscription '{StreamName}' failed and stopped.",
+                subscription.StreamName);
+        }, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
         return model;
     }
     private async Task OnEvent( TypeEventConverter func, ResolvedEvent e, IEventHandler model)

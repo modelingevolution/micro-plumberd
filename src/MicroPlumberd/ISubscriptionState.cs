@@ -11,6 +11,21 @@ namespace MicroPlumberd;
 /// resubscribe-with-backoff) is literally reused, not forked. See
 /// <c>docs/design-index-backed-merge-streams.md</c> — "Why the loop is shared, not forked".
 /// </summary>
+/// <summary>A running subscription: the stream of messages plus its disposal.</summary>
+interface ISubscriptionSession : IAsyncDisposable
+{
+    /// <summary>The messages delivered by this subscription until it ends or throws.</summary>
+    IAsyncEnumerable<StreamMessage> Messages { get; }
+}
+
+/// <summary>Wraps a KurrentDB subscription result as an <see cref="ISubscriptionSession"/>.</summary>
+sealed class KurrentSubscriptionSession(KurrentDBClient.StreamSubscriptionResult inner) : ISubscriptionSession
+{
+    public IAsyncEnumerable<StreamMessage> Messages => inner.Messages;
+
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
+}
+
 interface ISubscriptionState : IDisposable
 {
     /// <summary>Human-readable name of the subscribed source (for logs / operation context).</summary>
@@ -20,7 +35,7 @@ interface ISubscriptionState : IDisposable
     CancellationToken CancellationToken { get; }
 
     /// <summary>Opens the subscription from the current resume position (SubscribeToStream OR filtered SubscribeToAll).</summary>
-    KurrentDBClient.StreamSubscriptionResult Subscribe();
+    ISubscriptionSession Subscribe();
 
     /// <summary>Advances the in-memory resume position after an event was successfully dispatched.</summary>
     void Advance(ResolvedEvent e);
@@ -60,12 +75,12 @@ sealed class IndexSubscriptionState : ISubscriptionState
 
     public CancellationToken CancellationToken { get; }
 
-    public KurrentDBClient.StreamSubscriptionResult Subscribe()
+    public ISubscriptionSession Subscribe()
     {
         var result = _client.SubscribeToAll(_position, resolveLinkTos: true, filterOptions: _filter,
             userCredentials: _userCredentials, cancellationToken: CancellationToken);
         _subscription = result;
-        return result;
+        return new KurrentSubscriptionSession(result);
     }
 
     public void Advance(ResolvedEvent e)
